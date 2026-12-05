@@ -75,6 +75,16 @@ WIRE_DOMAINS = {
 }
 ENCYCLOPEDIA_DOMAINS = {"wikipedia.org", "britannica.com"}
 
+# 教育考试院 / 官方命题机构。这类源在「考试预测」问题上就是一手源，
+# 但它们既不是 academic 也不是 wire，之前完全没被覆盖——
+# 结果搜「浙江政治学考」回来的全是试卷下载站。
+EXAM_AUTHORITY_DOMAINS = {
+    "zjzs.net",          # 浙江省教育考试院
+    "neea.edu.cn",       # 教育部考试中心
+    "bjeea.cn", "shmeea.edu.cn", "jseea.cn", "sdzk.cn",
+    "hebeea.edu.cn", "eeagd.edu.cn", "hbea.edu.cn",
+}
+
 # 转载/自媒体/内容农场。不是「不能引用」，是「同样的内容优先找原发」。
 REPUBLISHER_HINTS = (
     "baijiahao.baidu.com", "toutiao.com", "sohu.com", "163.com/dy",
@@ -82,6 +92,10 @@ REPUBLISHER_HINTS = (
     "cctv.com/gate", "peopleapp.com", "ihangzhou", "chongdiantou",
     "zhihu.com", "csdn.net", "jianshu.com", "juejin.cn", "51cto.com",
     "cnblogs.com", "baike.baidu.com", "douban.com",
+    # 教辅/试卷下载站：原文多为二手转录，且常有付费墙与拼接。
+    "book118.com", "renrendoc.com", "21cnjy.com", "zxxk.com",
+    "xiangpi.com", "zujuan.xkw.com", "yuanstudy.com", "51test.net",
+    "doc88.com", "docin.com", "mip.book118.com",
 )
 
 # 层级 → 加分。正数代表「更该进信息池」，负数代表「同样条件下让位」。
@@ -111,7 +125,14 @@ def source_tier(url: str) -> str:
     for d in ENCYCLOPEDIA_DOMAINS:
         if host == d or host.endswith("." + d):
             return "encyclopedia"
-    if host.endswith(".gov") or host.endswith(".edu") or host.endswith(".edu.cn"):
+    for d in EXAM_AUTHORITY_DOMAINS:
+        if host == d or host.endswith("." + d):
+            return "official"
+    # 注意：.gov.cn 不以 .gov 结尾，.edu.cn 也不以 .edu 结尾。
+    # 之前只写了 .gov / .edu / .edu.cn，等于把所有中国政府站都漏掉了。
+    if (host.endswith(".gov") or host.endswith(".gov.cn")
+            or host.endswith(".edu") or host.endswith(".edu.cn")
+            or host.endswith(".ac.cn")):
         return "official"
     if any(h in u for h in REPUBLISHER_HINTS):
         return "republisher"
@@ -298,13 +319,25 @@ def build_paths(query: str, *, rewritten: str | None = None, english: str | None
     if english and english[:128] != query[:128]:
         paths.append(english[:128])
 
-    # 一手源定向路：不靠引擎自己认出「这是一手源」，直接点名要。
+    # 权威域定向路：不靠引擎自己认出「这是一手源」，直接点名要。
+    #
+    # 两个实测出来的坑，都记在这里：
+    # 1) 只写 arxiv/nature/reuters 是技术圈视角。搜「浙江政治学考」时
+    #    63 条候选里一个考试院都没有，全是试卷下载站。
+    # 2) 更隐蔽的：中文问题配英文 query 去搜中文官方站，等于白搜。
+    #    实测「浙江 思想政治 学考 哲学主观题 历年考点 site:zjzs.net」
+    #    能直接命中浙江省教育考试院 2022 年命题思路与试题评析；
+    #    换成英文 query + 同样的 site 限定就什么都拿不到。
+    # 所以：中文路配中文权威域，英文路配国际权威域，两条分开走。
+    zh_base = rewritten if (rewritten and len(rewritten) > 6) else query
+    paths.append(
+        f"{zh_base[:84]} site:gov.cn OR site:edu.cn OR site:zjzs.net OR site:neea.edu.cn"
+    )
     if english and len(english) > 12:
-        paths.append(f"{english[:92]} site:arxiv.org OR site:nature.com OR "
-                     f"site:reuters.com OR site:bloomberg.com OR site:wikipedia.org")
-    else:
-        paths.append(f"{query[:92]} site:arxiv.org OR site:nature.com OR "
-                     f"site:reuters.com OR site:bloomberg.com OR site:wikipedia.org")
+        paths.append(
+            f"{english[:84]} site:arxiv.org OR site:nature.com OR "
+            f"site:reuters.com OR site:wikipedia.org"
+        )
 
     if code_intent:
         paths.append(f"{query[:96]} site:github.com OR site:docs.python.org OR site:developer.mozilla.org")
@@ -312,6 +345,31 @@ def build_paths(query: str, *, rewritten: str | None = None, english: str | None
         year = datetime.now().year
         paths.append(f"{query[:110]} after:{year - 1}")
     return paths
+
+
+# 每条检索路的可信权重。
+#
+# 为什么需要：光给域名分层不够。实测搜「浙江政治学考」时，
+# arxiv 上两篇完全无关的论文因为是 academic（+3.5）被顶到了第一、第二，
+# 而真正命中浙江考试院的官方路召回的结果反而排在后面。
+# 层级分离开了相关性就会变成噪声放大器。
+#
+# 路径权重解决的是「这条结果是因为什么被找回来的」：
+# 同语言原句/改写路最贴题，权威域路次之（它按域名硬捞，相关性靠自己猜），
+# 跨语言路在中文问题下相关性天然偏低。
+def path_weight(path: str, query: str) -> float:
+    zh_query = bool(_has_cjk(query))
+    has_site = "site:" in path
+    zh_path = bool(_has_cjk(path))
+    if not has_site:
+        return 1.0
+    if zh_query and zh_path:
+        return 1.3      # 中文问题 → 中文权威域，最想要
+    if zh_query and not zh_path:
+        return 0.55     # 中文问题 → 外文权威域，相关性常常很差
+    if not zh_query and not zh_path:
+        return 1.15     # 英文问题 → 外文权威域
+    return 0.85
 
 
 def recall(paths: Iterable[str], *, count: int = 20, workers: int = 4,
@@ -334,12 +392,15 @@ def recall(paths: Iterable[str], *, count: int = 20, workers: int = 4,
     return merged, diag
 
 
-def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2) -> list[Candidate]:
+def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2,
+                    query: str = "") -> list[Candidate]:
     """按 URL 合并、算共识分、同域限流。
 
-    score = 3.0 * min(hits, 2)   被几路召回（封顶：路径数不该无限堆分，
-                                 否则「中文两条路 / 英文一条路」会直接变成
-                                 中文永远赢——那是路径数的差，不是质量的差）
+    score = 3.0 * min(hit_weight, 2.5)   被几路召回，按路径权重累加并封顶。
+                                 封顶理由：路径数不该无限堆分，否则
+                                 「中文两条路 / 英文一条路」直接变成中文永远赢。
+                                 加权理由：光数路数不区分「哪条路找回来的」，
+                                 会让 arxiv 上的无关论文靠 academic 加分排第一。
           + tier_bonus           来源层级（学术/通讯社/百科/一手 正分，转载 负分）
           + 0.8 * recency        软性，null 记 0
           - 1.0 * is_aggregator  聚合站点位
@@ -349,6 +410,7 @@ def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2) -> li
           - 2.0 * site_overflow  同域超 per_site_cap 条后惩罚
     """
     by_url: dict[str, Candidate] = {}
+    hit_weights: dict[str, float] = {}
     for c in candidates:
         if not c.url:
             continue
@@ -357,11 +419,13 @@ def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2) -> li
             prev = by_url[key]
             if c.path and c.path not in prev.paths_hit:
                 prev.paths_hit.append(c.path)
+                hit_weights[key] = hit_weights.get(key, 0.0) + path_weight(c.path, query)
             # 保留更短更干净的标题
             if c.title and (not prev.title or len(c.title) < len(prev.title)):
                 prev.title = c.title
         else:
             c.paths_hit = [c.path] if c.path else []
+            hit_weights[key] = path_weight(c.path, query) if c.path else 0.0
             by_url[key] = c
 
     merged = list(by_url.values())

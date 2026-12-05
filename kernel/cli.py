@@ -43,7 +43,7 @@ def cmd_search(args: argparse.Namespace, store: Store) -> int:
     _p(f"多路召回：{len(paths)} 路")
     t0 = time.time()
     cands, diag = recall(paths, count=args.count, workers=args.workers)
-    ranked = merge_and_score(cands)
+    ranked = merge_and_score(cands, query=q)
     dt = time.time() - t0
 
     for d in diag:
@@ -141,7 +141,7 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
         code_intent=rw["code_intent"] or args.code,
     )
     cands, diag = recall(paths, count=args.count, workers=args.workers)
-    ranked = merge_and_score(cands)
+    ranked = merge_and_score(cands, query=q)
     timings["recall"] = round(time.time() - t, 2)
     for d in diag:
         err = f"  ✗ {d['error']}" if d["error"] else ""
