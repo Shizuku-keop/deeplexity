@@ -3,36 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>deeplexity — 20s intro</title>
+<title>deeplexity — 25s intro</title>
 <style>
 /* ─────────────────────────────────────────────────────────
    设计依据：Emil Kowalski 的 animate / choreograph
    · purpose = Explanation（营销场景，允许超过 300ms）
    · 只用 transform + opacity
-   · 强缓动 cubic-bezier(0.23, 1, 0.32, 1)，不用内置 ease-out
-   · 永不用 scale(0)：最小 0.95
+   · 强缓动 cubic-bezier(0.23, 1, 0.32, 1)
+   · 永不用 scale(0)，最小 0.95
    · 一个容器只入场一次，不做父级入场 + 子级错峰
+   · 装饰元素只淡出，不做位移
    · reduced motion：位移归零，只留透明度
 
-   时间轴由 JS 驱动（不是 CSS animation），原因：
-   1) headless 截图时 CSS 动画停在 t=0，全屏空白，无法验证
-   2) JS 可以直接 seek 到任意毫秒，调试和生成预览帧都方便
-   3) 不跑 JS 时至少能看到第一幕，不会白屏
+   时间轴用 JS 逐帧渲染：headless 截图时 CSS 动画停在 t=0，
+   整屏空白无法验证；JS 版可用 ?t=秒 定格任意一帧。
    ───────────────────────────────────────────────────────── */
 
 :root {
   --bg:      #0a0a0c;
-  --surface: #14141a;
-  --border:  #272730;
+  --term:    #101014;
+  --surface: #16161c;
+  --border:  #2a2a34;
   --text:    #eae8e5;
   --muted:   #8b8894;
   --dim:     #5c5966;
   --accent:  #ffb224;
   --ok:      #4ade80;
+  --warn:    #f87171;
+  --mono: "JetBrains Maple Mono", "JetBrains Mono", "SF Mono", ui-monospace, Consolas, "Noto Sans Mono", monospace;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-
 html, body { height: 100%; background: #000; overflow: hidden; }
 
 body {
@@ -42,22 +43,18 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* 固定 1280×720 画布，用 scale 适配。内部单位恒定，不随窗口比例漂移 */
 #stage {
   position: relative;
   width: 1280px;
   height: 720px;
-  flex: none;
   background:
-    radial-gradient(ellipse 72% 52% at 50% 44%, #15151c 0%, transparent 70%),
+    radial-gradient(ellipse 76% 56% at 50% 46%, #15151c 0%, transparent 72%),
     var(--bg);
   color: var(--text);
   overflow: hidden;
   transform: scale(var(--fit, 1));
   transform-origin: center center;
 }
-
-/* 极淡网格，给技术感；不做动效 */
 #stage::before {
   content: "";
   position: absolute;
@@ -67,124 +64,143 @@ body {
     linear-gradient(90deg, var(--border) 1px, transparent 1px);
   background-size: 64px 64px;
   opacity: .085;
-  /* 中心亮、边缘暗，让视线落在主体上 */
   -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 46%, #000 12%, transparent 76%);
   mask-image: radial-gradient(ellipse 62% 58% at 50% 46%, #000 12%, transparent 76%);
   pointer-events: none;
 }
 
-.scene {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  /* 显隐由 JS 控制 */
-  visibility: hidden;
-}
+.scene { position: absolute; inset: 0; visibility: hidden; }
 .scene.on { visibility: visible; }
 
-/* ─────────── ACT 1 ─────────── */
+/* ══════════════ 终端窗口（贯穿前两幕，是全片的主角） ══════════════ */
 
-.q {
+.term {
   position: absolute;
-  top: 27%;
   left: 50%;
-  transform: translateX(-50%);
-  font-size: 21px;
-  color: var(--muted);
-  letter-spacing: .01em;
-  white-space: nowrap;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 900px;
+  height: 386px;
+  background: var(--term);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  box-shadow: 0 40px 110px -12px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.02) inset;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
-.answer {
-  font-size: 72px;
-  font-weight: 600;
-  letter-spacing: -.03em;
-  line-height: 1;
-  margin-top: -14px;
+.bar {
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  background: #17171d;
+  border-bottom: 1px solid var(--border);
 }
-.answer small {
-  font-size: 23px;
-  font-weight: 400;
-  color: var(--muted);
-  letter-spacing: 0;
-  margin-left: 8px;
+.dot { width: 10px; height: 10px; border-radius: 50%; }
+.dot.r { background: #ed6a5e; }
+.dot.y { background: #f4bf4f; }
+.dot.g { background: #61c554; }
+.bar span {
+  margin-left: 9px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--dim);
+  letter-spacing: .02em;
 }
 
-.doubt {
+.body {
+  flex: 1;
+  padding: 18px 22px;
+  font-family: var(--mono);
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: #c9c5c0;
+  overflow: hidden;
+}
+
+.prompt { color: var(--dim); }
+.cmd    { color: var(--text); }
+.caret  {
+  display: inline-block;
+  width: 8px;
+  height: 1.06em;
+  background: var(--accent);
+  vertical-align: -.18em;
+  margin-left: 1px;
+}
+
+/* 输出行 */
+.line { white-space: pre-wrap; }
+.line.claim { color: #ded9d3; }
+.line .tag {
+  color: var(--accent);
+  margin-right: 6px;
+}
+.line .url {
+  color: #6d6a78;
+  font-size: 12.5px;
+  padding-left: 20px;
+}
+.line.gap { color: var(--warn); opacity: .82; }
+.line.meta { color: var(--dim); }
+
+/* 输出行逐条出现的容器 */
+.out { position: relative; }
+.oline {
   position: absolute;
-  top: 63%;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.oline .txt { flex: 1; }
+.oline.url { padding-left: 26px; }
+
+/* ══════════════ ACT 1：终端打字 ══════════════ */
+
+/* 全片唯一的高光：结论矛盾的那一刻 */
+.contra {
+  position: absolute;
   left: 50%;
+  top: 76%;
   transform: translateX(-50%);
-  font-size: 17px;
+  font-size: 15px;
   color: var(--accent);
   letter-spacing: .02em;
   white-space: nowrap;
 }
 
-/* ─────────── ACT 2 ─────────── */
-
-.act2 {
-  position: absolute;
-  inset: 0;
-}
-
-.factbar {
-  position: absolute;
-  top: 15%;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: baseline;
-  gap: 11px;
-  font-size: 24px;
-  white-space: nowrap;
-}
-.tag {
-  font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
-  font-size: 15px;
-  color: var(--accent);
-  border: 1px solid rgba(255,178,36,.4);
-  border-radius: 5px;
-  padding: 2px 7px;
-  transform: translateY(-2px);
-}
-
-.wire {
-  position: absolute;
-  left: 50%;
-  top: 22%;
-  width: 1px;
-  height: 130px;
-  background: linear-gradient(to bottom, rgba(255,178,36,.65), rgba(255,178,36,.1));
-  transform-origin: top center;
-  transform: scaleY(0);
-}
+/* ══════════════ ACT 2：证据卡（放大到终端之上） ══════════════ */
 
 .card {
   position: absolute;
   left: 50%;
-  top: 45%;
+  top: 46%;
   transform: translateX(-50%);
-  width: 560px;
+  width: 720px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid #34343f;
   border-radius: 13px;
-  padding: 25px 28px 22px;
-  box-shadow: 0 34px 80px -8px rgba(0,0,0,.72);
+  padding: 26px 30px 23px;
+  box-shadow: 0 46px 120px -10px rgba(0,0,0,.9);
 }
 
-.url {
+.crow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
-  font-size: 13px;
+  gap: 9px;
+  font-family: var(--mono);
+  font-size: 12.5px;
   color: var(--dim);
   padding-bottom: 15px;
   border-bottom: 1px solid var(--border);
 }
-.url b {
+.crow b {
   display: inline-block;
   width: 8px; height: 8px;
   border: 1px solid rgba(255,178,36,.55);
@@ -192,62 +208,34 @@ body {
   flex: none;
 }
 
-.quote {
-  margin-top: 16px;
-  font-size: 16.5px;
-  line-height: 1.78;
+.qtext {
+  margin-top: 17px;
+  font-size: 17.5px;
+  line-height: 1.8;
   color: #bab6b1;
 }
-.quote mark {
+.qtext mark {
   position: relative;
   color: var(--text);
   background: none;
   font-weight: 500;
-}
-.quote mark::before {
-  content: "";
-  position: absolute;
-  inset: -2px -5px;
-  background: rgba(255,178,36,.17);
-  border-radius: 3px;
-  transform-origin: left center;
-  transform: scaleX(0);
-  z-index: -1;
 }
 
 .verdict {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-top: 19px;
-  font-size: 14px;
+  margin-top: 20px;
+  font-family: var(--mono);
+  font-size: 13.5px;
   color: var(--ok);
-  letter-spacing: .02em;
 }
 .verdict span { color: var(--muted); }
 
-.stack {
-  position: absolute;
-  left: 50%;
-  top: calc(45% + 258px);
-  transform: translateX(-50%);
-  display: flex;
-  gap: 9px;
-}
-.stack i {
-  font-family: "JetBrains Mono", monospace;
-  font-style: normal;
-  font-size: 12.5px;
-  color: var(--dim);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 3px 8px;
-}
-
-/* ─────────── ACT 3 ─────────── */
+/* ══════════════ ACT 3：收束 ══════════════ */
 
 .slogan {
-  font-size: 46px;
+  font-size: 47px;
   font-weight: 600;
   line-height: 1.36;
   letter-spacing: -.025em;
@@ -257,10 +245,10 @@ body {
 
 .brand {
   position: absolute;
-  top: calc(50% + 105px);
+  top: calc(50% + 108px);
   left: 50%;
   transform: translateX(-50%);
-  font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 15px;
   color: var(--dim);
   letter-spacing: .24em;
@@ -270,7 +258,7 @@ body {
   position: absolute;
   right: 22px;
   bottom: 16px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: #3a3843;
   user-select: none;
@@ -280,34 +268,53 @@ body {
 <body>
 
 <div id="stage">
-  <div class="scene" id="s1">
-    <div class="q" id="q">DeepSeek V4 的上下文长度是多少</div>
-    <div class="answer" id="ans">1M<small>tokens</small></div>
-    <div class="doubt" id="doubt">这个数字，凭什么信？</div>
+
+  <!-- ══ 终端：ACT1 打字提问 + 输出；ACT2 退到背景 ══ -->
+  <div class="scene" id="termScene">
+    <div class="term">
+      <div class="bar">
+        <i class="dot r"></i><i class="dot y"></i><i class="dot g"></i>
+        <span>~/deeplexity</span>
+      </div>
+      <div class="body">
+        <div><span class="prompt">$</span> <span class="cmd" id="cmd"></span><i class="caret" id="caret"></i></div>
+
+        <!-- 输出行：绝对定位逐行出现，避免进度条式重排 -->
+        <div class="out" id="out">
+          <div class="oline claim" id="L1"><span class="tag">[1]</span><span class="txt">黄仁勋：若董事会邀请，愿意重返英伟达任 CEO</span></div>
+          <div class="oline url"   id="L1u">↳ jingjiribao.cn</div>
+          <div class="oline claim" id="L2"><span class="tag">[2]</span><span class="txt">英伟达临时 CEO：公司不会让他回来</span></div>
+          <div class="oline url"   id="L2u">↳ chinadaily.com.cn</div>
+          <div class="oline claim" id="L3"><span class="tag">[3]</span><span class="txt">董事会主席：不打算让他复职，将另寻候选人</span></div>
+          <div class="oline url"   id="L3u">↳ cdsb.com</div>
+          <div class="oline gap"   id="L4"><span class="tag" style="color:var(--warn)">?</span><span class="txt">是否已实际回归 —— 资料未给出</span></div>
+          <div class="oline meta"  id="L5"><span class="txt">事实 4 条通过校验 · 0 条挂不上证据 · 3 条未覆盖</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="contra" id="contra">他说愿意回，公司说不会让他回 —— 谁在说真话？</div>
   </div>
 
-  <div class="scene" id="s2">
-    <div class="act2">
-      <div class="factbar" id="fact"><span class="tag">[1]</span>上下文长度上限为 100 万 token</div>
-      <div class="wire" id="wire"></div>
-      <div class="card" id="card">
-        <div class="url"><b></b>api-docs.deepseek.com/quick_start/pricing</div>
-        <div class="quote" id="quote">
-          …the model <mark id="mk">supports a context length of up to 1 million tokens</mark>,
-          with a maximum output of 8K tokens…
-        </div>
-        <div class="verdict" id="verdict">✓ 逐字匹配 <span>· 已存证 sha256 7f3a…</span></div>
+  <!-- ══ ACT2：证据卡 ══ -->
+  <div class="scene" id="cardScene">
+    <div class="card" id="card">
+      <div class="crow"><b></b>chinadaily.com.cn/exchange/…/WS6afc9080e4b0e14252fcbbe9</div>
+      <div class="qtext" id="qtext">
+        英伟达临时CEO科莱特·克雷斯（Colette Kress）周三在公司全员大会上向员工表示，<mark id="mk">“让我们向前看”（let&rsquo;s move forward）</mark>。
       </div>
-      <div class="stack" id="stack"><i>[2]</i><i>[3]</i><i>[4]</i></div>
+      <div class="verdict" id="verdict">✓ 逐字匹配 <span>· 已存证 sha256 3b91…</span></div>
     </div>
   </div>
 
-  <div class="scene" id="s3">
-    <div class="slogan" id="slogan">每一句结论<br>都能倒查到<em>原文的字节</em></div>
-    <div class="brand" id="brand">deeplexity</div>
+  <!-- ══ ACT3：收束 ══ -->
+  <div class="scene" id="endScene">
+    <div>
+      <div class="slogan" id="slogan">不知道的，就说不知道<br>说了的，<em>都能倒查原文</em></div>
+      <div class="brand" id="brand">deeplexity</div>
+    </div>
   </div>
 
-  <div class="corner">R 重播</div>
+  <div class="corner">R 重播 · 空格暂停</div>
 </div>
 
 <script>
@@ -319,131 +326,132 @@ function fit() {
 addEventListener('resize', fit);
 fit();
 
-/* ───────── 时间轴 ─────────
-   全部以毫秒写死，一屏一段。每一段是 [开始, 结束, 元素, 属性]。
-   不在这里用 CSS 动画——CSS 动画在 headless 里不推进，没法截图验证。
-   缓动统一 ease-out-cubic（0.215, 0.61, 0.355, 1 是经典值，
-   这里用更强的那条，进得快、收得稳）。 */
+/* ───────── 工具 ───────── */
 var EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
 var LIFT = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 14;
+var TOTAL = 25000;
 
 function el(id) { return document.getElementById(id); }
-
-function show(sceneId, on) {
-  el(sceneId).classList.toggle('on', on);
-}
-
-/* 每一帧的渲染函数：(t 毫秒) => void */
-function render(t) {
-  var T = 20000;
-
-  /* 段 1：问题与答案 —— 0.3s ~ 6.0s */
-  show('s1', t < 6100);
-  show('s2', t >= 6000 && t < 14400);
-  show('s3', t >= 14300);
-
-  if (t < 6100) {
-    // 问题行：0.3s 淡入，5.2s 淡出
-    var p1 = prog(t, 300, 1000);
-    var o1 = p1 * (1 - prog(t, 5200, 5700));
-    el('q').style.opacity = o1;
-    el('q').style.transform = 'translateX(-50%) translateY(' + (1 - p1) * LIFT + 'px)';
-
-    // 1M：1.3s 淡入，5.0s 起上浮淡出
-    var p2 = prog(t, 1300, 2200);
-    var o2 = p2 * (1 - prog(t, 4900, 5500));
-    el('ans').style.opacity = o2;
-    var sc = 0.95 + 0.05 * p2;
-    el('ans').style.transform =
-      'translateY(' + ((1 - p2) * LIFT - prog(t, 4900, 5500) * 22) + 'px) scale(' + sc + ')';
-
-    // 疑问句：3.4s 出现，和 1M 同屏 1.6s
-    var p3 = prog(t, 3400, 4100);
-    var o3 = p3 * (1 - prog(t, 5300, 5700));
-    el('doubt').style.opacity = o3;
-    el('doubt').style.transform =
-      'translateX(-50%) translateY(' + (1 - p3) * LIFT + 'px)';
-  }
-
-  if (t >= 6000 && t < 14400) {
-    var u = t - 6000;
-
-    // 事实条：0.2s
-    var pf = prog(u, 200, 900);
-    el('fact').style.opacity = pf;
-    el('fact').style.transform =
-      'translateX(-50%) translateY(' + (1 - pf) * LIFT + 'px)';
-
-    // 连线：0.9s 起，长 0.7s
-    var pw = prog(u, 900, 1600);
-    el('wire').style.transform = 'scaleY(' + pw + ')';
-
-    // 卡片：1.2s 起
-    var pc = prog(u, 1200, 2200);
-    el('card').style.opacity = pc;
-    var cs = 0.975 + 0.025 * pc;
-    el('card').style.transform =
-      'translateX(-50%) translateY(' + (1 - pc) * LIFT + 'px) scale(' + cs + ')';
-
-    // 高亮扫过：3.4s 起
-    var pm = prog(u, 3400, 4400);
-    el('mk').style.setProperty('--sweep', pm);
-    el('mk').querySelector ? null : null;
-    // 用伪元素没法直接设，改用内联 background 模拟
-    el('mk').style.background =
-      pm > 0
-        ? 'linear-gradient(90deg, rgba(255,178,36,.17) ' + (pm * 100) + '%, transparent ' + (pm * 100) + '%)'
-        : 'none';
-
-    // 结论：4.4s 起
-    var pv = prog(u, 4400, 5200);
-    el('verdict').style.opacity = pv;
-    el('verdict').style.transform = 'translateY(' + (1 - pv) * 8 + 'px)';
-
-    // 后续证据：5.6s 起
-    var ps = prog(u, 5600, 6400);
-    el('stack').style.opacity = ps;
-    el('stack').style.transform =
-      'translateX(-50%) translateY(' + (1 - ps) * LIFT + 'px)';
-  }
-
-  if (t >= 14300) {
-    var v = t - 14300;
-
-    var pg = prog(v, 200, 1300);
-    el('slogan').style.opacity = pg;
-    el('slogan').style.transform = 'translateY(' + (1 - pg) * LIFT + 'px)';
-
-    var pb = prog(v, 1200, 2100);
-    el('brand').style.opacity = pb;
-    el('brand').style.transform =
-      'translateX(-50%) translateY(' + (1 - pb) * 8 + 'px)';
-  }
-}
-
-/* t 在 [a,b] 区间内的进度 0→1 */
 function prog(t, a, b) {
   if (t <= a) return 0;
   if (t >= b) return 1;
   var x = (t - a) / (b - a);
-  return 1 - Math.pow(1 - x, 3);   /* ease-out-cubic */
+  return 1 - Math.pow(1 - x, 3);
+}
+
+var CMD = 'dp ask "黄仁勋回NVIDIA了吗"';
+
+/* ───────── 逐帧渲染 ─────────
+   时间表（毫秒）
+   0    – 3400   终端入场，命令行逐字打出来
+   3400 – 11600  输出逐行出现；矛盾句在 8600 出现
+   11600– 17000  ACT2：终端退到背景，证据卡放大
+   17000– 25000  ACT3：收束
+*/
+function render(t) {
+  var inA1 = t < 11700;
+  var inA2 = t >= 11600 && t < 17100;
+  var inA3 = t >= 17000;
+
+  // 终端贯穿 ACT1 与 ACT2，在 ACT2 里退为背景
+  el('termScene').classList.toggle('on', t < 17100);
+  el('cardScene').classList.toggle('on', inA2);
+  el('endScene').classList.toggle('on', inA3);
+
+  /* ── 终端：ACT1 主角，ACT2 退为背景 ── */
+  if (t < 17100) {
+    var term = el('termScene').querySelector('.term');
+
+    // 入场 0 → 900ms；ACT2 时压暗、微缩，让证据卡浮上来
+    var pt = prog(t, 100, 900);
+    var fade = prog(t, 11400, 12700);          // 进入 ACT2 后压暗
+    term.style.opacity = pt * (1 - 0.82 * fade);
+    var sc = (0.965 + 0.035 * pt) * (1 - 0.03 * fade);
+    term.style.transform =
+      'translate(-50%,-50%) translateY(' + ((1 - pt) * LIFT - fade * 8) + 'px) scale(' + sc + ')';
+    term.style.filter = 'blur(' + (fade * 1.2) + 'px)';
+
+    // 命令逐字打出：900 → 2900ms
+    var n = Math.floor(prog(t, 900, 2900) * CMD.length);
+    el('cmd').textContent = CMD.slice(0, n);
+    // 输入完后隐藏光标（后面有输出）
+    el('caret').style.opacity = t < 3000 ? 1 : 0;
+
+    // 输出行依次出现（不是错峰动画，是按真实时间顺序）
+    var rows = [
+      ['L1',  3200, 3700],
+      ['L1u', 3700, 4000],
+      ['L2',  4200, 4700],
+      ['L2u', 4700, 5000],
+      ['L3',  5200, 5700],
+      ['L3u', 5700, 6000],
+      ['L4',  6500, 7000],
+      ['L5',  7400, 7900]
+    ];
+    rows.forEach(function (r) {
+      var e = el(r[0]);
+      var p = prog(t, r[1], r[2]);
+      e.style.opacity = p;
+      e.style.transform = 'translateY(' + (1 - p) * 7 + 'px)';
+    });
+
+    // 逻辑行位置：绝对定位需要给 top，这里按行号排
+    var tops = { L1: 0, L1u: 24, L2: 48, L2u: 72, L3: 96, L3u: 120, L4: 152, L5: 178 };
+    Object.keys(tops).forEach(function (k) { el(k).style.top = tops[k] + 'px'; });
+
+    // 矛盾句 8600 出现，是全片转折点；进 ACT2 时让位
+    var pc = prog(t, 8600, 9400) * (1 - prog(t, 11200, 11800));
+    var cont = el('contra');
+    cont.style.opacity = pc;
+    cont.style.transform = 'translateX(-50%) translateY(' + (1 - pc) * LIFT + 'px)';
+  }
+
+  /* ── ACT2：证据卡 ── */
+  if (inA2) {
+    var u = t - 11600;
+
+    var pc2 = prog(u, 250, 1250);
+    var card = el('card');
+    card.style.opacity = pc2;
+    card.style.transform =
+      'translateX(-50%) translateY(' + (1 - pc2) * LIFT + 'px) scale(' + (0.97 + 0.03 * pc2) + ')';
+
+    // 高亮扫过：1700 → 2800ms
+    var pm = prog(u, 1700, 2800);
+    el('mk').style.background =
+      pm > 0
+        ? 'linear-gradient(90deg, rgba(255,178,36,.18) ' + (pm * 100) + '%, transparent ' + (pm * 100) + '%)'
+        : 'none';
+
+    // 结论：2800 → 3700ms
+    var pv = prog(u, 2800, 3700);
+    el('verdict').style.opacity = pv;
+    el('verdict').style.transform = 'translateY(' + (1 - pv) * 8 + 'px)';
+  }
+
+  /* ── ACT3：收束 ── */
+  if (inA3) {
+    var v = t - 17000;
+
+    var pg = prog(v, 150, 1250);
+    el('slogan').style.opacity = pg;
+    el('slogan').style.transform = 'translateY(' + (1 - pg) * LIFT + 'px)';
+
+    var pb = prog(v, 1150, 2050);
+    el('brand').style.opacity = pb;
+    el('brand').style.transform = 'translateX(-50%) translateY(' + (1 - pb) * 8 + 'px)';
+  }
 }
 
 /* ───────── 播放 ───────── */
-var start = null;
-var paused = false;
-var pausedAt = 0;
+var start = null, paused = false, pausedAt = 0;
 
 function loop(now) {
   if (start === null) start = now;
-  if (!paused) {
-    var t = (now - start) % 20000;
-    render(t);
-  }
+  if (!paused) render((now - start) % TOTAL);
   requestAnimationFrame(loop);
 }
 
-/* ?t=秒 定格：直接把某一刻画出来，不进循环 */
 var seek = new URLSearchParams(location.search).get('t');
 if (seek !== null) {
   render(parseFloat(seek) * 1000);
@@ -451,13 +459,9 @@ if (seek !== null) {
   requestAnimationFrame(loop);
 }
 
-/* R 重播 */
 addEventListener('keydown', function (e) {
-  if (e.key === 'r' || e.key === 'R') {
-    start = null;
-    paused = false;
-  }
-  if (e.key === ' ') {           /* 空格暂停/继续 */
+  if (e.key === 'r' || e.key === 'R') { start = null; paused = false; }
+  if (e.key === ' ') {
     e.preventDefault();
     if (paused) { start = performance.now() - pausedAt; paused = false; }
     else { pausedAt = performance.now() - start; paused = true; }
