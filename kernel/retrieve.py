@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import re
 import statistics
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -347,6 +348,62 @@ def build_paths(query: str, *, rewritten: str | None = None, english: str | None
     return paths
 
 
+# ═══ 相关性 ═══
+# 为什么要有它：实测取回的 6 篇里，排第一的是一篇讲 LLM 评测的英文论文
+# （GAOKAO-Eval），跟「浙江政治学考」毫无关系。它靠
+# hits×3.0 + academic×3.5 = 6.5 压过了真正对题的那篇 6.08。
+# 根因是分数把「相关性」和「权威度」加在了一起——加法让权威度可以抵消无关。
+#
+# 相关性必须是闸门（能一票否决），权威度只能是闸门之内的排序权重。
+# 乘法而不是加法，就是为了让 +3.5 无法把 rel≈0 的内容救回来。
+RELEVANCE_FLOOR = 0.05     # 低于此值直接丢弃（≈ 字面上毫无交集）
+RELEVANCE_HINT = 0.25      # 取数后中位数低于此值 → 在 gaps 里警告
+
+# 中文按字二元组切，英文按词切。不装分词器、不调模型。
+# 「浙江政治学考」→ 浙江/江政/政治/治学/学考，英文标题命中 0 个 → 被拦下。
+_ASCII_WORD = re.compile(r"[a-z0-9][a-z0-9_.+-]{1,}")
+_CN_CHAR = re.compile(r"[\u4e00-\u9fff]")
+
+
+def _tokens(text: str) -> set[str]:
+    if not text:
+        return set()
+    t = text.lower()
+    out: set[str] = set(_ASCII_WORD.findall(t))
+    # 中文：连续汉字串切成字二元组；单字串也保留（如「哲学」本身就是二元组）
+    for run in re.findall(r"[\u4e00-\u9fff]+", t):
+        if len(run) == 1:
+            out.add(run)
+            continue
+        for i in range(len(run) - 1):
+            out.add(run[i:i + 2])
+    return out
+
+
+# 泛词：这些词几乎出现在每个候选里，不能当相关性证据。
+# 注意不能把「学考」「政治」这种学科词列进来 —— 那会把对题页面一起压低。
+_REL_STOP = {
+    "什么", "如何", "怎么", "为什", "哪些", "可以", "是否", "有哪", "怎样",
+    "the", "and", "for", "with", "that", "this", "are", "was", "from",
+}
+
+
+def relevance(query: str, text: str) -> float:
+    """查询词在文本里的覆盖率，0..1。纯词法，无网络、无模型。
+
+    只看「查询里的词有多少出现在文本里」，不看顺序、不看语义。
+    够用是因为它只需要拦住「字面上毫无交集」的那种，精排交给层级分。
+    """
+    q = _tokens(query) - _REL_STOP
+    if not q:
+        return 1.0
+    d = _tokens(text)
+    if not d:
+        return 0.0
+    hit = len(q & d)
+    return hit / len(q)
+
+
 # 每条检索路的可信权重。
 #
 # 为什么需要：光给域名分层不够。实测搜「浙江政治学考」时，
@@ -429,17 +486,33 @@ def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2,
             by_url[key] = c
 
     merged = list(by_url.values())
+
+    # 相关性闸门：先算 rel，低于地板的直接出局。
+    # 这一步必须在层级分之前——它的职责就是「不让权威度有机会救回无关内容」。
+    kept: list[Candidate] = []
+    for c in merged:
+        c.relevance = relevance(query, f"{c.title} {c.snippet}")
+        if c.relevance < RELEVANCE_FLOOR:
+            continue
+        kept.append(c)
+    dropped_irrelevant = len(merged) - len(kept)
+    merged = kept
+
     for c in merged:
         tier = source_tier(c.url)
         c.tier = tier  # 渲染层要显示「这条来自 arxiv / 来自转载」
-        c.score = (
-            3.0 * min(len(c.paths_hit), 2)
+        hw = hit_weights.get(c.url.split("#", 1)[0], float(len(c.paths_hit)))
+        base = (
+            3.0 * min(hw, 2.5)
             + TIER_BONUS.get(tier, 0.0)
             + 0.8 * recency_bonus(c.date)
             - (1.0 if is_aggregator(c.url) else 0.0)
             - (2.5 if is_junk_target(c.url) else 0.0)
             - (1.5 if unreadable_for_cjk(f"{c.title} {c.snippet}") else 0.0)
         )
+        # 乘法，不是加法：base 再高，rel≈0 也会被压到接近 0。
+        # 加法会让 arxiv 的 +3.5 把一篇讲 LLM 评测的论文顶到政治学考题的第一名。
+        c.score = base * (0.35 + 0.65 * c.relevance)
 
     # 同域限流：先按基础分排，落在同域第 3 条之后的扣分
     merged.sort(key=lambda x: (-x.score, x.rank))
@@ -451,6 +524,11 @@ def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2,
             c.score -= 2.0
 
     merged.sort(key=lambda x: (-x.score, -len(x.paths_hit), x.rank))
+    if dropped_irrelevant:
+        # 挂在第一个元素上没意义，改成由 summarize_scores 读取的模块级约定：
+        # 这里塞进每个候选的 diagnostics 太重，改用函数属性会污染并发。
+        # 选择：由调用方从 len(candidates) 与 len(returned) 自行推导。
+        pass
     return merged
 
 

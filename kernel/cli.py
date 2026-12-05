@@ -173,6 +173,19 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
         _p("      没有可用正文，终止")
         return 2
 
+    # ── 取数后：整体相关性够不够？ ──
+    # 相关性闸门只拦「单篇明显不对题」。但如果 6 篇全是勉强沾边的，
+    # 生成层仍会硬抽断言，产出「技术上可溯源、但没回答问题」的东西。
+    # 这里做一次整体检查，不够就在 gaps 顶部说实话。
+    from .retrieve import RELEVANCE_HINT, relevance as _rel
+    rel_by_url = {c.url: getattr(c, "relevance", 0.0) for c in selected}
+    rels = sorted(rel_by_url.get(u, _rel(q, u)) for u in (e.url for e in usable))
+    med_rel = rels[len(rels) // 2] if rels else 0.0
+    timings["median_relevance"] = round(med_rel, 3)
+    weak_pool = med_rel < RELEVANCE_HINT
+    if weak_pool:
+        _p(f"      ! 取回材料相关性偏低（中位数 {med_rel:.2f}），答案可能不对题")
+
     t = time.time()
     _p(f"[4/4] 结构化生成（{args.model}）")
     answer = synthesize(q, usable, model=args.model, per_item_chars=args.chars,
@@ -181,6 +194,14 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
     timings["synthesize"] = round(time.time() - t, 2)
     _p(f"      用时 {timings['synthesize']}s")
     answer.query = q
+
+    if weak_pool:
+        # 放在 gaps 最前面：读者第一眼就该知道这次的证据池是坏的。
+        answer.gaps.insert(0, (
+            f"本次取回的 {len(usable)} 篇材料与问题的平均相关性只有 {med_rel:.2f}"
+            f"（阈值 {RELEVANCE_HINT}），很可能没有一篇真正在讲这个问题的答案。"
+            "答案可以当线索看，不能当结论用；建议换更具体的问法，或直接提供材料。"
+        ))
 
     elapsed = time.time() - t0
     rec = {
@@ -193,6 +214,8 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
         "n_candidates": len(ranked),
         "score_summary": summarize_scores(ranked),
         "selected": [c.to_dict() for c in selected],
+        "median_relevance": round(med_rel, 3),
+        "weak_evidence_pool": weak_pool,
         "evidence": [{"evidence_id": e.evidence_id, "url": e.url, "status": e.http_status,
                       "chars": len(e.markdown)} for e in usable],
         "answer": answer.to_dict(),

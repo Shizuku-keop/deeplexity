@@ -32,6 +32,7 @@ class Candidate:
     paths_hit: list[str] = field(default_factory=list)
     score: float = 0.0
     tier: str = "normal"   # academic / wire / encyclopedia / primary / official / republisher / normal
+    relevance: float = 0.0  # 查询词覆盖率，0..1。低于地板会被丢弃
 
     @property
     def site(self) -> str:
