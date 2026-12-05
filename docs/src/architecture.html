@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>deeplexity — 总体布局与底座设计</title>
+<style>
+  @page { size: A4; margin: 19mm 17mm 16mm 17mm; }
+
+  :root{
+    --ink:#1a1a17;
+    --ink2:#4a4a44;
+    --muted:#7a7a72;
+    --rule:#d9d8d1;
+    --wash:#f6f5f0;
+    --accent:#0f5c4d;
+    --accent-soft:#e8f0ec;
+  }
+
+  *{ box-sizing:border-box; }
+
+  html{ -webkit-font-smoothing:antialiased; }
+
+  body{
+    margin:0;
+    font-family:"Noto Serif CJK SC","Noto Serif CJK JP",serif;
+    font-size:10pt;
+    line-height:1.82;
+    color:var(--ink);
+    text-align:justify;
+    text-justify:inter-ideograph;
+  }
+
+  h1,h2,h3,.sans{
+    font-family:"Noto Sans CJK SC","Noto Sans CJK JP",sans-serif;
+    text-align:left;
+  }
+
+  /* ---------- cover block ---------- */
+  .cover{ padding-top:2mm; padding-bottom:6mm; border-bottom:2px solid var(--ink); }
+  .eyebrow{
+    font-family:"Noto Sans CJK SC",sans-serif;
+    font-size:7.6pt; letter-spacing:.16em; color:var(--muted);
+    text-transform:uppercase; margin:0 0 7mm;
+  }
+  h1{ font-size:30pt; font-weight:700; letter-spacing:-.01em; line-height:1.1; margin:0; }
+  .sub{ font-family:"Noto Sans CJK SC",sans-serif; font-size:13pt; font-weight:400; color:var(--ink2); margin:3mm 0 0; letter-spacing:.01em; }
+  .thesis{
+    margin:7mm 0 0; padding:5mm 6mm; background:var(--wash);
+    border-left:2.5px solid var(--accent);
+    font-size:11pt; line-height:1.75; color:var(--ink);
+  }
+  .thesis b{ font-weight:700; }
+
+  /* ---------- sections ---------- */
+  section{ margin-top:9mm; page-break-inside:auto; }
+  h2{
+    font-size:13pt; font-weight:700; margin:0 0 3.5mm;
+    padding-bottom:2mm; border-bottom:1px solid var(--rule);
+    display:flex; align-items:baseline; gap:4mm;
+  }
+  h2 .num{
+    font-size:8pt; font-weight:700; color:var(--accent);
+    letter-spacing:.1em; flex:none;
+  }
+  h3{
+    font-size:10.5pt; font-weight:700; margin:6mm 0 2mm; color:var(--ink);
+  }
+
+  p{ margin:0 0 3mm; }
+  p.lead{ font-size:10.5pt; }
+  .tight{ margin-bottom:1.5mm; }
+
+  em{ font-style:normal; border-bottom:1px solid var(--accent); padding-bottom:.5px; }
+  code{
+    font-family:"JetBrains Maple Mono","Noto Sans Mono CJK SC",monospace;
+    font-size:8.6pt; background:var(--wash); padding:.5mm 1.2mm;
+    border-radius:1mm; color:var(--ink);
+  }
+  b,strong{ font-weight:700; }
+
+  ul,ol{ margin:0 0 3mm; padding-left:5.5mm; }
+  li{ margin-bottom:1.6mm; }
+  li::marker{ color:var(--accent); }
+
+  /* ---------- table ---------- */
+  table{
+    width:100%; border-collapse:collapse; margin:2mm 0 4mm;
+    font-family:"Noto Sans CJK SC",sans-serif; font-size:8.4pt;
+    line-height:1.55;
+  }
+  th{
+    text-align:left; font-weight:700; color:var(--ink2);
+    border-bottom:1.2px solid var(--ink); padding:2mm 2mm;
+    font-size:7.8pt; letter-spacing:.04em; vertical-align:bottom;
+  }
+  td{
+    padding:2mm 2mm; border-bottom:.6px solid var(--rule);
+    vertical-align:top; color:var(--ink);
+  }
+  tr:last-child td{ border-bottom:1.2px solid var(--ink); }
+  td.k{ font-family:"JetBrains Maple Mono",monospace; font-size:7.9pt; white-space:nowrap; }
+  .v{ color:var(--accent); font-weight:700; }
+  .bad{ color:#8c2f26; font-weight:700; }
+
+  /* ---------- code block ---------- */
+  pre{
+    font-family:"JetBrains Maple Mono",monospace;
+    font-size:8.1pt; line-height:1.62;
+    background:var(--wash); border:1px solid var(--rule); border-radius:1.2mm;
+    padding:3.5mm 4mm; margin:2mm 0 4mm;
+    white-space:pre; overflow:hidden; color:var(--ink);
+  }
+  pre .c{ color:var(--muted); }
+
+  /* ---------- callouts ---------- */
+  .note{
+    border:1px solid var(--rule); border-radius:1.2mm;
+    padding:3.5mm 4.5mm; margin:3mm 0 4mm; background:#fcfcfa;
+    font-size:9.4pt; line-height:1.7;
+  }
+  .note .tag{
+    font-family:"Noto Sans CJK SC",sans-serif; font-size:7.4pt;
+    letter-spacing:.12em; color:var(--accent); font-weight:700;
+    display:block; margin-bottom:1.5mm;
+  }
+
+  .nope{ margin:3mm 0 4mm; }
+  .nope .item{
+    padding:2.4mm 0 2.4mm 7mm; position:relative;
+    border-bottom:.6px solid var(--rule); font-size:9.4pt; line-height:1.65;
+  }
+  .nope .item:last-child{ border-bottom:none; }
+  .nope .item::before{
+    content:"×"; position:absolute; left:1mm; top:2.2mm;
+    color:#8c2f26; font-family:"Noto Sans CJK SC",sans-serif;
+    font-weight:700; font-size:9pt;
+  }
+  .nope .item b{ font-family:"Noto Sans CJK SC",sans-serif; }
+
+  /* ---------- diagram ---------- */
+  figure{ margin:3mm 0 4.5mm; page-break-inside:avoid; }
+  figure svg{ width:100%; display:block; }
+  figcaption{
+    font-family:"Noto Sans CJK SC",sans-serif; font-size:7.6pt;
+    color:var(--muted); margin-top:2mm; text-align:center;
+  }
+
+  /* ---------- acceptance ---------- */
+  .crit{ display:flex; gap:4mm; margin:3mm 0; page-break-inside:avoid; }
+  .crit .n{
+    font-family:"Noto Sans CJK SC",sans-serif; font-size:16pt; font-weight:700;
+    color:var(--accent); line-height:1; flex:none; width:9mm;
+  }
+  .crit .t{ font-size:9.6pt; line-height:1.7; }
+
+  .kill{
+    margin:4mm 0; padding:4mm 5mm; background:#fbf3f1;
+    border-left:2.5px solid #8c2f26; font-size:9.6pt; line-height:1.72;
+  }
+
+  /* ---------- footer ---------- */
+  .docfoot{
+    margin-top:11mm; padding-top:3mm; border-top:1px solid var(--rule);
+    font-family:"Noto Sans CJK SC",sans-serif; font-size:7.4pt;
+    color:var(--muted); line-height:1.6;
+  }
+  .keep{ page-break-inside:avoid; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <p class="eyebrow">Design document · v0.1 · 2026-12-05</p>
+  <h1>deeplexity</h1>
+  <p class="sub">总体布局与底座设计</p>
+  <div class="thesis">
+    现在所有的 AI 搜索，输出的都是<b>答案</b>。deeplexity 输出的是<b>答案，以及一条能倒查回原始网页字节的证据链</b>。
+    底座只保证这一件事，其余全部让路。
+  </div>
+</div>
+
+<section>
+  <h2><span class="num">01</span>一页结论</h2>
+
+  <p class="lead">模型是别人的，索引是别人的，低价也不是你能独占的。这三样都构不成壁垒。</p>
+
+  <p>唯一能独占的是<em>可检查性</em>——而它恰好是 agent 与 RAG 应用最缺的东西。Perplexity 的检索是个黑盒，索引闭源，你无法问它「这句结论是哪三段文字支撑的」。这个空白不是产品包装能填的，是架构能填的：只要底座从第一行代码起就把「结论」和「证据」当成两个独立对象存，可检查性就是免费的；反过来，先做答案再想溯源，永远补不回来。</p>
+
+  <p>所以定位不是「对标 Perplexity 的搜索框」，而是<em>一条检索内核</em>：给 agent 用、给人审、能自己重放。产品形态依次是 CLI → 本地服务 → 桌面端，每一步都由内核稳定度决定，不由界面决定。手写稿上那句「最小 kernel + CLI」是对的，比方案里后来写的「让大家都方便用 web search」诚实得多。</p>
+</section>
+
+<section>
+  <h2><span class="num">02</span>起点：先把能力边界量出来</h2>
+
+  <p>底座长什么样，不该由偏好决定，该由 API 实际能给什么决定。所以先用真实 key 打了 21 条中文查询、每条 20 条结果，共 420 条，逐字段验证。结论比预期糟，但糟得有用——它砍掉了原方案里整整两章。</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:20%">字段</th>
+        <th style="width:47%">实测证据</th>
+        <th style="width:33%">底座中的处置</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="k">url / title / snippet</td>
+        <td>结构化字段，不经过生成，21 次调用零缺失。</td>
+        <td><span class="v">唯一可信的检索输出</span>，直接入库。</td>
+      </tr>
+      <tr>
+        <td class="k">content</td>
+        <td><code>need_content=true</code> 时 0.6s 取 5 条，5 条全有正文，1.2k–20k 字符。</td>
+        <td><span class="v">可用</span>，但正文仍以 Fetch 为准。</td>
+      </tr>
+      <tr>
+        <td class="k">Fetch 正文</td>
+        <td>0.13–0.15s 返回 Markdown，比 Search 更快。</td>
+        <td><span class="v">证据的唯一来源</span>，全部存证。</td>
+      </tr>
+      <tr>
+        <td class="k">date</td>
+        <td>每 20 条里有 0–9 条为 <code>null</code>，粒度只到「日」。</td>
+        <td>仅作软排序，<b>不可用于硬过滤</b>。</td>
+      </tr>
+      <tr>
+        <td class="k">rerank_score</td>
+        <td>20 条结果只有 13 个唯一值，尾部是整齐的等差递减；21 条查询里 19–20 条都 ≥1.5。</td>
+        <td><span class="bad">只取头部</span>，不当连续分用。</td>
+      </tr>
+      <tr>
+        <td class="k">summary</td>
+        <td>同一 query 连打三次，非空条数依次是 14 / 8 / 20。首轮 21 条里 11 条全空。</td>
+        <td><span class="bad">不信任</span>，不进上下文。</td>
+      </tr>
+      <tr>
+        <td class="k">authority</td>
+        <td>420 条结果全部是 3 或 4，一条 0 / 1 / 2 都不存在。</td>
+        <td><span class="bad">丢弃</span>，它是常量不是信号。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>三条推论直接决定了后面的设计：</p>
+
+  <ol>
+    <li><b>官方推荐的 summary 输入法不成立。</b> 原方案写「默认用 summary 喂模型、只对高价值来源调 Fetch」，而 summary 是随机空值。策略要反过来：正文一律自取，summary 当它不存在。</li>
+    <li><b>没有可用的重排信号。</b> 既然 authority 恒定、rerank 尾部是位置先验，就不该做「质量信号加权重排」——那是给一个不存在的信号写代码。排序信号只能自己造。</li>
+    <li><b>成本要重算。</b> 5 条正文合计 37,469 字符，约 15k token，是原假设 6k 的 2.5 倍。单次问答从 0.063 元上调到 0.1 元量级。</li>
+  </ol>
+
+  <div class="note">
+    <span class="tag">为什么先写这一节</span>
+    一份设计文档最该交代的不是「我打算怎么做」，而是「我凭什么知道这样做」。上面每个数字都可以用 <code>probe/probe_run.py</code> 原样复现，成本约两分钱。底座的每一次演进，都应该能被同样方式重新测量。
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">03</span>总体布局</h2>
+
+  <p>四段式流水线，一条存储带。关键在于：<b>检索层只生产候选，取数层只生产证据，生成层只生产带指针的断言。</b>三层之间用数据结构隔开，任何一层换供应商都不影响另两层。</p>
+
+  <figure>
+    <svg viewBox="0 0 630 236" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#0f5c4d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+        <marker id="arg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke="#9a998f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+
+      <text x="10" y="12" font-family="Noto Sans CJK SC" font-size="8.5" fill="#7a7a72">用户问题</text>
+      <line x1="46" y1="9" x2="46" y2="30" stroke="#0f5c4d" stroke-width="1.1" marker-end="url(#ar)"/>
+
+      <rect x="10" y="34" width="128" height="64" rx="4" fill="#f6f5f0" stroke="#d9d8d1" stroke-width="1"/>
+      <text x="74" y="59" text-anchor="middle" font-family="Noto Sans CJK SC" font-size="11" font-weight="700" fill="#1a1a17">多路召回</text>
+      <text x="74" y="77" text-anchor="middle" font-family="Noto Sans CJK SC" font-size="8" fill="#7a7a72">原句 / 改写 / site: / after:</text>
+
+      <line x1="138" y1="66" x2="162" y2="66" stroke="#0f5c4d" stroke-width="1.1" marker-end="url(#ar)"/>
+
+      <rect x="166" y="34" width="128" height="64" rx="4" fill="#e8f0ec" stroke="#0f5c4d" stroke-width="1.3"/>
+      <text x="230" y="59" text-anchor="middle" font-family="Noto Sans CJK SC" font-size="11" font-weight="700" fill="#0f5c4d">合并 · 自算分</text>
+      <text x="230" y="77" text-anchor="middle" font-family="Noto Sans CJK SC" font-size="8" fill="#4a6b62">命中路数 + 域名先验</text>
+
+      <line x1="294" y1="66" x2="318" y2="66" stroke="#0f5c4d" stroke-width="1.1" marker-end="url(#ar)"/>
+
+      <rect x="322" y="34" width="128" height="64" rx="4" fill="#f6f5f0" stroke="#d9d8d1" stroke-width="1"/>
+      <text x="386" y="59" text-anchor="middle" font-family="Noto Sans CJK SC" font-size="11" font-weight="700" fill="#1a1a17">Fetch 存证</text>
+      <text x="386" y="77" text-anchor="middle" font-family="Noto Sans CJK SC" font-size="8" fill="#7a7a72">正文 + sha256 + 时间</text>
+
+      <line x1="450" y1="66" x2="474" y2="66" stroke="#0f5c4d" stroke-width="1.1" marker-end="url(#ar)"/>
+
+      <rect x="478" y="34" width="140" height="64" rx="4" fill="#f6f5f0" stroke="#d9d8d1" stroke-width="1"/>
+      <text x="548" y="59" text-anchor="middle" font-family="Noto Sans CJK SC" font-size="11" font-weight="700" fill="#1a1a17">结构化生成</text>
+      <text x="548" y="77" text-anchor="middle" font-family="Noto Sans CJK SC" font-size="8" fill="#7a7a72">claims[] 每句挂 evidence_id</text>
+
+      <line x1="386" y1="98" x2="386" y2="126" stroke="#9a998f" stroke-width="1" marker-end="url(#arg)"/>
+      <line x1="548" y1="98" x2="548" y2="126" stroke="#9a998f" stroke-width="1" marker-end="url(#arg)"/>
+
+      <rect x="10" y="130" width="608" height="76" rx="4" fill="none" stroke="#9a998f" stroke-width="1" stroke-dasharray="4 3"/>
+      <text x="26" y="150" font-family="Noto Sans CJK SC" font-size="8.5" font-weight="700" fill="#4a4a44">存储带 · 只追加，不覆盖</text>
+
+      <text x="26" y="170" font-family="JetBrains Maple Mono" font-size="7.6" fill="#4a4a44">candidates</text>
+      <text x="26" y="184" font-family="Noto Sans CJK SC" font-size="7.4" fill="#7a7a72">原始返回原样落盘</text>
+
+      <text x="232" y="170" font-family="JetBrains Maple Mono" font-size="7.6" fill="#4a4a44">evidence</text>
+      <text x="232" y="184" font-family="Noto Sans CJK SC" font-size="7.4" fill="#7a7a72">sha256 内容寻址去重</text>
+
+      <text x="438" y="170" font-family="JetBrains Maple Mono" font-size="7.6" fill="#4a4a44">journal</text>
+      <text x="438" y="184" font-family="Noto Sans CJK SC" font-size="7.4" fill="#7a7a72">每问一条 JSONL 可重放</text>
+    </svg>
+    <figcaption>图 1　四段式流水线与存储带。绿色为全部设计重量所在：多路召回与自算分取代了不存在的重排信号。</figcaption>
+  </figure>
+
+  <div class="note">
+    <span class="tag">为什么中间只有一条竖线</span>
+    因为除了「证据」这一种东西，上下两层之间不该有别的通道。生成层拿不到原始 HTML，拿不到 summary，只能拿到已存证的正文。这不是洁癖，是让「引用错误」在结构上不可能发生——它能引用的每一段，都在库里、都有哈希、都能打开。
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">04</span>底座的三层数据模型</h2>
+
+  <p>整个系统只有三个核心对象。它们的字段不是随手定的，每一个都对应上面某条实测约束。</p>
+
+<pre><span class="c"># 检索层输出。raw 是原始 JSON，不做任何解释。</span>
+Candidate = {
+  url:       str,
+  title:     str,
+  snippet:   str,          <span class="c"># 仅用于展示，不进 prompt</span>
+  rank:      int,          <span class="c"># 该路内的位置</span>
+  date:      str | None,   <span class="c"># 允许 null，只做软排序</span>
+  raw:       dict,         <span class="c"># 原样保存，含 rerank_score 等</span>
+}
+
+<span class="c"># 取数层输出。键是 (url, fetched_at) 但内容按 sha256 去重。</span>
+Evidence = {
+  evidence_id: str,        <span class="c"># = sha256(markdown)</span>
+  url:         str,
+  final_url:   str,        <span class="c"># 跟随重定向后的真实地址</span>
+  fetched_at:  str,        <span class="c"># RFC3339，带时区</span>
+  http_status: int,
+  markdown:    str,        <span class="c"># blob，存文件系统</span>
+}
+
+<span class="c"># 生成层输出。claim 挂不上 evidence 就不允许存在。</span>
+Answer = {
+  query:  str,
+  claims: [ { text: str, evidence_ids: [str], quote: str } ],
+  gaps:   [str],           <span class="c"># 资料没覆盖的部分，显式声明</span>
+}</pre>
+
+  <h3>为什么 raw 必须原样保留</h3>
+  <p>因为上游 API 会变。summary 今天时有时无，不代表三个月后修不好；authority 现在是常量，不代表以后没有区分度。如果把解释权固化成自己的字段，历史数据就失去了重新解释的可能。存原始返回，才谈得上重放和回溯。这是整份设计里最便宜、也最容易被省掉的一条。</p>
+
+  <h3>为什么证据按 sha256 寻址</h3>
+  <p>同一篇文档会被上千个问题抓过。内容寻址意味着磁盘上只存一份，而且「这段文字是不是当时抓到的那段」可以在不做任何比对的情况下用哈希验证。附带的好处是：证据库天然可增量同步、可校验、可搬迁。</p>
+
+  <h3>为什么 Answer 里要有 gaps</h3>
+  <p>「资料不足时明确说明」写在 prompt 里是承诺，写在结构里才是约束。留一个显式的 <code>gaps</code> 数组，模型就有地方安放「我不知道」，而不是把它硬塞进某句听起来很有把握的话里。这是抑制幻觉最省事的手段。</p>
+</section>
+
+<section>
+  <h2><span class="num">05</span>检索层：信号自己算</h2>
+
+  <p>既然 API 给的两个质量信号都不能用，排序分只能自己造。做法是多路召回后统计<b>共识</b>：一个 URL 被几条不同的检索路径同时召回，比它在任何单一路径里排第几都更可信。</p>
+
+<pre>paths = [
+  query,                                   <span class="c"># 原句，截断 128</span>
+  rewrite(query, history),                 <span class="c"># flash 改写，独立检索式</span>
+  query + " site:github.com OR site:&lt;官方文档域&gt;",
+  query + " after:&lt;近一年&gt;",              <span class="c"># 仅当问题带时间意图</span>
+]
+
+score = 3.0 * hits                      <span class="c"># 被几路召回，主导项</span>
+      + 1.5 * is_primary_source(url)    <span class="c"># 一手源白名单</span>
+      + 0.8 * recency(date)             <span class="c"># 软性，null 记 0</span>
+      - 2.0 * (dup_site_count(url))     <span class="c"># 同域超 2 条后惩罚</span></pre>
+
+  <h3>为什么要有一手源白名单</h3>
+  <p>实测里搜「DeepSeek V4 模型参数量」，第一条是 perplexity.ai 的转载页，标题就叫 Perplexity；一手来源（GitHub、官方文档）召回反而偏弱。指望引擎自己认得一手源不现实，写死一份域名白名单，比任何加权都直接。这份名单会随使用不断变长，但它长在代码里，可见、可改、可争论——比藏在某个黑盒打分里强。</p>
+
+  <h3>为什么去重要放在打分里而不是打分后</h3>
+  <p>实测有一条查询的 20 条结果里，两条是同一页面的 <code>#1</code> 和 <code>#2</code> 锚点。页内分块在检索结果里是常态，去重做在排序之后，等于让同一篇文档占据两个名额、挤掉一个真实候选。所以同域计数必须在合并阶段就参与打分。</p>
+</section>
+
+<section>
+  <h2><span class="num">06</span>取数层：正文自取，绝不省这一步</h2>
+
+  <p>Fetch 是整个底座的地基，也是最容易被优化掉的一步——因为多抓一次就多一次延迟、多一份失败率。但它是唯一能产出 Evidence 的环节，砍掉它，可检查性就不存在了。</p>
+
+  <ul>
+    <li><b>并发抓取，硬上限 6。</b> Fetch 实测 0.13–0.15s，瓶颈在目标站点不在 API。上限设 6 是为了不在别人的服务器上制造压力，也为了失败时能干净地降级。</li>
+    <li><b>4xx 直接放弃，不重试。</b> 403 / 404 重试没有意义，只会拖长尾延迟。只对 408 / 429 / 5xx 做指数退避，最多 4 次。</li>
+    <li><b>正文超长要截断，但保留开头。</b> 单篇上限 8k 字符，优先保留前段——大多数文档的结论在前三分之一。截断本身要记进 Evidence，否则重放时对不上。</li>
+    <li><b>抓取失败也是数据。</b> 失败的 URL 连同状态码一起入库。一个长期 403 的域名，本身就是「此源不可依赖」的证据。</li>
+  </ul>
+
+  <div class="note">
+    <span class="tag">成本提醒</span>
+    一次问答取 5 条正文约 15k token，是原方案假设的 2.5 倍。这意味着「多抓几条以防遗漏」的思路在成本上站不住，必须靠检索层把候选压到 5–8 条再抓。<b>精度换成本，这个交换应该发生在检索层，不能发生在取数层。</b>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">07</span>生成层：让引用错误在结构上不可能</h2>
+
+  <p>事后用正则剔除越界引用，解决的是错误的问题。越界只是引用错误里最笨的一种；真正难查的是张冠李戴——把 [2] 的内容算到 [3] 头上，正则一点都拦不住。</p>
+
+  <p>正解是让模型一开始就输出结构化的断言，而不是先写正文再补角标：</p>
+
+<pre>{
+  "claims": [
+    { "text": "DeepSeek-V4-Pro 总参数量 1.6 万亿",
+      "evidence_ids": ["a91f3c..."],
+      "quote": "总参数量 1.6 万亿，激活参数量 490 亿" }
+  ],
+  "gaps": ["未找到官方对训练数据规模的说明"]
+}</pre>
+
+  <p>渲染层再去套角标。<code>evidence_ids</code> 必须能在库里查到，否则整条 claim 丢弃并计入失败率——不是悄悄删掉角标继续输出。因为角标缺失和断言无据是两件事：前者是排版问题，后者是事实问题。</p>
+
+  <p><code>quote</code> 字段是白捡的便宜：它要求模型把支撑原句抄回来，而这句抄回来的话可以直接在 Evidence 里做子串匹配。<b>匹配不上就等于自证幻觉。</b> 这比再跑一次 NLI 判断便宜三个数量级，效果足够。</p>
+</section>
+
+<section>
+  <h2><span class="num">08</span>明确不做的事</h2>
+
+  <p>这一节比前面所有节都重要。底座之所以是底座，靠的是划掉了什么。</p>
+
+  <div class="nope">
+    <div class="item"><b>重排模型</b>　没有可信的离线训练信号，也没有可信的在线特征。做出来是玄学，还要为它维护一套评测。等 journal 里攒够几千条真实 bad case 再说。</div>
+    <div class="item"><b>语义缓存</b>　当前每天查询量是个位数，命中率 0%。这是典型的「听起来很专业但此刻无用」的功能，属于规模化之后才成立的设计。</div>
+    <div class="item"><b>Deep Research 多轮循环</b>　那是产品的第二层。底座只回答「一次问答的证据链对不对」。多轮 agent 循环放进来会让底座变成一个永远调不完的大系统。</div>
+    <div class="item"><b>流式输出与 Web UI</b>　底座的验收标准是证据链，跟打字机效果无关。先正确，再丝滑。顺序反了，就会拿动画掩盖错误。</div>
+    <div class="item"><b>多轮对话</b>　多轮本质是查询改写加来源延续，这两件事都依赖底座稳定。底座不稳时做多轮，等于在沙子上盖第二层。</div>
+  </div>
+
+  <p>这五条不是永远不做，是<b>不在这里做</b>。判断标准很简单：它是否让「证据链正确」这件事更难验证？如果是，就推迟。</p>
+</section>
+
+<section>
+  <h2><span class="num">09</span>验收标准</h2>
+
+  <p>三条，一条比一条狠。前两条是工程指标，第三条是产品判据。</p>
+
+  <div class="crit">
+    <div class="n">01</div>
+    <div class="t"><b>每条 claim 的角标点开，正文里确实有那句话。</b>不是「相关」，是「支持」。人工抽检 30 条，允许 1 条失败。</div>
+  </div>
+  <div class="crit">
+    <div class="n">02</div>
+    <div class="t"><b>「资料里没写、模型自己补的」句子数 = 0。</b>统计方式：拿 gaps 为空但 evidence_ids 覆盖不足的 claim 计数。这个数必须是整数零，不是「小于某个比例」。</div>
+  </div>
+  <div class="crit">
+    <div class="n">03</div>
+    <div class="t"><b>拿 20 个你自己真想知道的问题跑一遍，对比自己搜的结果。</b>这正是原方案缺的那条判据。</div>
+  </div>
+
+  <div class="kill">
+    <b>淘汰条件：</b>如果 20 个问题里有超过 5 个的答案是「我自己搜也差不多」，说明底座没有创造价值，只有更好的排版。<br>
+    这时候正确做法是停下来重新想产品，不是继续加功能。
+  </div>
+
+  <p>第三条之所以要写进来，是因为前两条只保证「没骗人」，不保证「值得用」。一个诚实的、可溯源的、但每次都比手动搜索慢且不更好的系统，是没有存在理由的。</p>
+</section>
+
+<section class="keep">
+  <h2><span class="num">10</span>演进路径</h2>
+
+  <p>四步，每步的进入条件由前一步的产出决定，不由日历决定。</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:14%">阶段</th>
+        <th style="width:32%">交付</th>
+        <th style="width:54%">进入下一步的条件</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="k">S0</td>
+        <td>CLI：<code>search</code> / <code>fetch</code> 两条命令，Candidate 与 Evidence 落盘。</td>
+        <td>能对任意 URL 产出可校验的 Evidence，journal 可重放。</td>
+      </tr>
+      <tr>
+        <td class="k">S1</td>
+        <td><code>ask</code> 命令，多路召回 + 自算分 + 结构化生成。</td>
+        <td>20 题测试里，「我自己搜也差不多」≤ 5 个。</td>
+      </tr>
+      <tr>
+        <td class="k">S2</td>
+        <td>本地服务 + 一个最小桌面界面，证据可点开。</td>
+        <td>真实使用中出现明确的 bad case 类型，而不是零散个案。</td>
+      </tr>
+      <tr>
+        <td class="k">S3</td>
+        <td>按 bad case 类型逐个补：改写策略、域名白名单、截断策略。</td>
+        <td>—</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>注意 S3 里没有「加重排模型」和「加缓存」。它们只有在 journal 证明某一类失败反复出现、且无法用规则解决时才该出现。到那时它们是被证据请进来的，不是被架构惯性带进来的。</p>
+</section>
+
+<section>
+  <h2><span class="num">11</span>一句话收束</h2>
+
+  <div class="thesis" style="margin-top:2mm">
+    底座的判据不是「能回答问题」，而是：<b>任何一条输出，都能倒着走到原始网页的某个字节。</b><br>
+    做得到，这东西就是能给 agent 用、能给别人审计、能自己迭代的检索内核；做不到，它就只是个套壳搜索。
+  </div>
+
+  <p style="margin-top:4mm">Perplexity 恰恰做不到后者——它的检索是黑盒，索引闭源。所以这场竞争里你能赢的不是「更好的答案」，是<b>答案可以被检查</b>。这也正好是手写稿上 <code>kernel + CLI</code> 那个方向，比方案里后来的 Stage 3 诚实。</p>
+
+  <div class="docfoot">
+    数据来源：DeepSeek Search / Fetch API 实测（2026-12-05，21 条中文查询 × 20 条结果 = 420 条），复现脚本 <code>probe/probe_run.py</code>，原始返回 <code>probe/search_probe_2026-12-05.json</code>。<br>
+    本文所有数值均来自该次实测或 DeepSeek 官方文档，未引用未经核验的二手结论。
+  </div>
+</section>
+
+</body>
+</html>

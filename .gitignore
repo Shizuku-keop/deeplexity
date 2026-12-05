@@ -1,0 +1,13 @@
+# 本地数据与运行时产物
+data/
+.alma-snapshots/
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# 本地草稿、截图、放错地方的文档（只忽略根目录）
+/*.pdf
+*.jpg
+*.png

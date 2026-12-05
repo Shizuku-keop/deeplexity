@@ -1,0 +1,1366 @@
+{
+ "meta": {
+  "ts": "2026-12-05T18:21:12+0800",
+  "n_queries": 21
+ },
+ "rows": [
+  {
+   "cat": "fact",
+   "query": "DeepSeek V4 模型参数量",
+   "latency_s": 0.76,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.8370045668538213,
+   "rerank_med": 1.92,
+   "rerank_max": 2.0244850724987336,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 20,
+    "4": 0
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 0,
+   "cn_titles": 16,
+   "top5": [
+    {
+     "t": "Perplexity",
+     "u": "https://www.perplexity.ai/page/27a8575e-fba7-4a64-b6ac-f60430508b1e",
+     "rr": 2.0244850724987336,
+     "au": 3,
+     "date": "2026-04-23"
+    },
+    {
+     "t": "【刚刚开源】DeepSeek-V4-Flash又一个能免费用上的好模型",
+     "u": "https://aihub.caict.ac.cn/daily_papers/vLZi7broJ8q1",
+     "rr": 2.0069441623664055,
+     "au": 3,
+     "date": "2026-04-23"
+    },
+    {
+     "t": "【刚刚开源】DeepSeek-V4-Flash量化版刚刚开源！128G内存就能跑顶配模型",
+     "u": "https://aihub.caict.ac.cn/daily_papers/6Hxs2DYWbWGe",
+     "rr": 2.0069441623664055,
+     "au": 3,
+     "date": "2026-08-09"
+    },
+    {
+     "t": "刷屏！DeepSeek V4成本暴降73%，梁文锋携手华为寒武纪，源神归位引关注",
+     "u": "https://eu.36kr.com/zh/p/3780358559831049#1",
+     "rr": 1.9894031159325969,
+     "au": 3,
+     "date": "2026-04-23"
+    },
+    {
+     "t": "DeepSeek-V4开源：百万上下文，Agent能力比肩顶级闭源模型",
+     "u": "https://developer.aliyun.com/article/1730877#1",
+     "rr": 1.9894031159325969,
+     "au": 3,
+     "date": "2026-04-23"
+    }
+   ]
+  },
+  {
+   "cat": "fact",
+   "query": "Python GIL 是什么",
+   "latency_s": 0.74,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.6144258975982666,
+   "rerank_med": 1.64,
+   "rerank_max": 2.086010217666626,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 13,
+    "4": 7
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 7,
+   "cn_titles": 15,
+   "top5": [
+    {
+     "t": "线程状态和全局解释器锁",
+     "u": "https://docs.python.org/zh-cn/3/c-api/threads.html#cautions-about-fork",
+     "rr": 2.086010217666626,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "Thread states and the global interpreter lock",
+     "u": "https://docs.python.org/3.14/c-api/threads.html",
+     "rr": 2.086010217666626,
+     "au": 4,
+     "date": "2026-12-03"
+    },
+    {
+     "t": "執行緒狀態與全域直譯器鎖 - 執行緒狀態與全域直譯器鎖¶",
+     "u": "https://python.github.io/python-docs-zh-tw/pr-preview/pr-1102/c-api/threads.html#1",
+     "rr": 1.974863886833191,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "Doc/glossary.rst - external/github.com/python/cpython - 81",
+     "u": "https://chromium.googlesource.com/external/github.com/python/cpython/+/5e80855af3537f9715b33539d5b9860ca533a288/Doc/glossary.rst#2",
+     "rr": 1.8795955181121824,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "What is Asyncio",
+     "u": "https://microcontroller-course.web.cern.ch/OtherInfo/Asyncio.en/#__codelineno-2-8",
+     "rr": 1.8319802284240725,
+     "au": 4,
+     "date": ""
+    }
+   ]
+  },
+  {
+   "cat": "fact",
+   "query": "Rust 所有权规则",
+   "latency_s": 0.75,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.5176626443862915,
+   "rerank_med": 1.57,
+   "rerank_max": 1.8166388273239136,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 15,
+    "4": 5
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 1688,
+   "summary_len_min": 1474,
+   "date_null": 9,
+   "cn_titles": 13,
+   "top5": [
+    {
+     "t": "所有権とは - Training - メイン コンテンツにスキップ",
+     "u": "https://learn.microsoft.com/ja-jp/training/modules/rust-memory-management/1-what-is-ownership#1",
+     "rr": 1.8166388273239136,
+     "au": 4,
+     "date": "2024-06-19"
+    },
+    {
+     "t": "Copy types",
+     "u": "https://rust.googlesource.com/rust/+/941d494a6aaa3c4882f02afc1287008d145ce262/src/doc/book/src/ownership.md",
+     "rr": 1.8012975454330444,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "src/doc/book/ownership.md - rust",
+     "u": "https://rust.googlesource.com/rust/+show/fcc356373bba8c20a18d26bc81242c77c4153089/src/doc/book/ownership.md",
+     "rr": 1.7859561443328855,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "Ownership",
+     "u": "https://rust.googlesource.com/rust-lang/book/+/dcbd0d50b5e74995f1700671af66da73688fc6c3/src/ownership.md",
+     "rr": 1.7399321794509888,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "What is Ownership?",
+     "u": "http://rust-lang.github.io/book/ch04-01-what-is-ownership.html#variables-and-data-interacting-with-move",
+     "rr": 1.6460763216018677,
+     "au": 3,
+     "date": ""
+    }
+   ]
+  },
+  {
+   "cat": "fact",
+   "query": "btrfs 和 ext4 的区别",
+   "latency_s": 0.73,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.5176626443862915,
+   "rerank_med": 1.61,
+   "rerank_max": 1.6936248540878296,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 18,
+    "4": 2
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 1520,
+   "summary_len_min": 538,
+   "date_null": 3,
+   "cn_titles": 13,
+   "top5": [
+    {
+     "t": "云盘文件系统比较：Ext4、XFS和Btrfs - 溪歪歪",
+     "u": "https://cloud.tencent.cn/developer/article/1768370?policyId=1003#1",
+     "rr": 1.6936248540878296,
+     "au": 3,
+     "date": "2021-01-02"
+    },
+    {
+     "t": "Linux 文件系统对比：EXT4、XFS 与 Btrfs - 快照 | 不原生支持 | 不原生支持 | 支持",
+     "u": "https://bbs.huaweicloud.com/blogs/531033#2",
+     "rr": 1.6936248540878296,
+     "au": 3,
+     "date": "2026-11-13"
+    },
+    {
+     "t": "Billion-files File Systems (BfFS): A Comparison - Billion-fi",
+     "u": "https://ar5iv.labs.arxiv.org/html/2408.01805#1",
+     "rr": 1.677775263786316,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "Performance and Efficiency Analysis of Modern Filesystems on",
+     "u": "https://ieeexplore.ieee.org/document/11546556#1",
+     "rr": 1.677775263786316,
+     "au": 4,
+     "date": "2026-06-10"
+    },
+    {
+     "t": "如何选择文件系统：EXT4、Btrfs 和 XFS - 如何选择文件系统：EXT4、Btrfs 和 XFS",
+     "u": "https://developer.aliyun.com/article/87436#1",
+     "rr": 1.6698505878448486,
+     "au": 3,
+     "date": "2017-05-01"
+    }
+   ]
+  },
+  {
+   "cat": "fact",
+   "query": "KDE Plasma 6 新特性",
+   "latency_s": 0.78,
+   "error": null,
+   "n": 20,
+   "rerank_min": 2.048506746343537,
+   "rerank_med": 2.16,
+   "rerank_max": 2.564087239002015,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 20,
+    "4": 0
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 1919,
+   "summary_len_min": 505,
+   "date_null": 0,
+   "cn_titles": 8,
+   "top5": [
+    {
+     "t": "Plasma 6.6",
+     "u": "https://kde.org/de/announcements/plasma/6/6.6.0/?utm_source=kde6.ru&utm_medium=kde6.ru_site&utm_campaign=kde6.ru_promo",
+     "rr": 2.564087239002015,
+     "au": 3,
+     "date": "2026-02-16"
+    },
+    {
+     "t": "Plasma 6.6",
+     "u": "https://kde.org/cs/announcements/plasma/6/6.6.0/#main",
+     "rr": 2.528848624225991,
+     "au": 3,
+     "date": "2026-02-16"
+    },
+    {
+     "t": "Plasma/Plasma 6",
+     "u": "https://community.kde.org/index.php?title=Plasma/Plasma_6&curid=23075&oldid=106905",
+     "rr": 2.2985455970156665,
+     "au": 3,
+     "date": "2026-05-07"
+    },
+    {
+     "t": "KDE Plasma 6.6 桌面环境发布：引入 KISS 装机向导、截图工具集成 OCR 识别等",
+     "u": "https://www.ithome.com/0/922/299.htm",
+     "rr": 2.280641040525807,
+     "au": 3,
+     "date": "2026-02-17"
+    },
+    {
+     "t": "KDE Plasma 6.6桌面环境发布：截图工具集成OCR识别等",
+     "u": "http://www.163.com/dy/article/KM1S989R0511B8LM.html?spss=dy_author",
+     "rr": 2.2627362151866524,
+     "au": 3,
+     "date": "2026-02-17"
+    }
+   ]
+  },
+  {
+   "cat": "fresh",
+   "query": "2026年12月 AI 新闻",
+   "latency_s": 0.52,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.8897376569381896,
+   "rerank_med": 2.14,
+   "rerank_max": 2.5028235753069263,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 16,
+    "4": 4
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 0,
+   "cn_titles": 19,
+   "top5": [
+    {
+     "t": "豆包工作向企业客户正式开放“AI同事”功能；MiniMax、月之暗面开始招聘具身智能人才｜未来商业早参 - 今日头条",
+     "u": "https://www.toutiao.com/article/7715208842472210959/?wid=1796339651255",
+     "rr": 2.5028235753069263,
+     "au": 4,
+     "date": "2026-12-03"
+    },
+    {
+     "t": "影响市场重大事件：八家科技巨头罕见联合发声！后量子密码升级已刻不容缓；德国拟斥67亿欧元打造太空战力；亚马逊Leo将在美",
+     "u": "https://www.toutiao.com/article/7715211785149841939/?wid=1796339657582",
+     "rr": 2.3583361195048123,
+     "au": 4,
+     "date": "2026-12-03"
+    },
+    {
+     "t": "黄仁勋呼吁支持发展开源人工智能模型；我国完成Tbps级星地激光通信地面无线实验验证｜数智早参",
+     "u": "https://www.sohu.com/a/1109616482_115362?scm=10001.325_13-325_13.0.0-1-0-0-0.5_1334&spm=smpc.channel_248.block3_308_NDdFbm_1_fd.68.1796253582207dsNMl9r_324",
+     "rr": 2.340107813486722,
+     "au": 4,
+     "date": "2026-12-02"
+    },
+    {
+     "t": "[今日亞洲]在太空部署AI算力！黃仁勳聯手馬斯克",
+     "u": "http://big5.cctv.com/gate/big5/tv.cctv.com/2026/12/03/VIDEtI9quSNQoCQ2J86ZaOZN261203.shtml",
+     "rr": 2.321879507468632,
+     "au": 4,
+     "date": "2026-12-02"
+    },
+    {
+     "t": "AI早报 | 英伟达发布太空AI超级计算机，计划2027年送入太空；OpenAI与亚马逊云科技扩大合作",
+     "u": "https://www.sohu.com/a/1109634954_313745?scm=10001.7746_13-119000.0.0-0-0-0-0.0&spm=smpc.channel_354.block3_32_P7Ovbu_1_fd.32.17962572011899MAcYph_7746",
+     "rr": 2.2307372931016376,
+     "au": 3,
+     "date": "2026-12-02"
+    }
+   ]
+  },
+  {
+   "cat": "fresh",
+   "query": "DeepSeek 最新模型",
+   "latency_s": 0.65,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.8166388273239136,
+   "rerank_med": 1.91,
+   "rerank_max": 2.4301114082336426,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 18,
+    "4": 2
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 1219,
+   "summary_len_min": 0,
+   "date_null": 1,
+   "cn_titles": 11,
+   "top5": [
+    {
+     "t": "DeepSeek-V4.1-Flash-1017: Wish-Driven Programming Made Real ",
+     "u": "https://api-docs.deepseek.com/news/news261017/?fpid=fp_vs1khf2mmvwuiv1f&fid=default&var=A",
+     "rr": 2.4301114082336426,
+     "au": 3,
+     "date": "2026-10-16"
+    },
+    {
+     "t": "DeepSeek-V4-Flash-Vision-Exp Release: Multimodal API Now Liv",
+     "u": "https://api-docs.deepseek.com/news/news260821/?trk=public_post_comment-text#1",
+     "rr": 2.3519864082336426,
+     "au": 3,
+     "date": "2026-08-20"
+    },
+    {
+     "t": "Change Log | DeepSeek API Docs",
+     "u": "https://api-docs.deepseek.com/updates/",
+     "rr": 2.2113614082336426,
+     "au": 3,
+     "date": "2026-11-12"
+    },
+    {
+     "t": "Available models - CoreWeave Docs",
+     "u": "https://docs.coreweave.com/products/inference/serverless/models",
+     "rr": 2.0901618618063376,
+     "au": 3,
+     "date": "2026-12-02"
+    },
+    {
+     "t": "DeepSeek开源生产级昇腾推理代码：国产算力换挡提速",
+     "u": "https://jnzstatic.cs.com.cn/zzb/htmlInfo/139719.html",
+     "rr": 2.0207078511154513,
+     "au": 4,
+     "date": "2026-11-30"
+    }
+   ]
+  },
+  {
+   "cat": "fresh",
+   "query": "Python 3.14 新特性",
+   "latency_s": 0.66,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.808968186378479,
+   "rerank_med": 1.93,
+   "rerank_max": 2.4926114082336426,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 12,
+    "4": 8
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 2402,
+   "summary_len_min": 1203,
+   "date_null": 7,
+   "cn_titles": 11,
+   "top5": [
+    {
+     "t": "Python 3.14 有什么新变化",
+     "u": "https://docs.python.org/zh-cn/dev/whatsnew/3.14.html#whatsnew314-jit-compiler",
+     "rr": 2.4926114082336426,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "What’s new in Python 3.14",
+     "u": "https://docs.python.org/3.14/whatsnew/3.14.html",
+     "rr": 2.4301114082336426,
+     "au": 4,
+     "date": "2026-12-03"
+    },
+    {
+     "t": "What's new in Python 3.14",
+     "u": "https://docs.python.org/ja/3.15/whatsnew/3.14.html#ast",
+     "rr": 2.4144864082336426,
+     "au": 4,
+     "date": "2025-10-06"
+    },
+    {
+     "t": "Python 3.14 有什麼新功能¶ - Python 3.14 有什麼新功能¶",
+     "u": "https://python.github.io/python-docs-zh-tw/whatsnew/3.14.html#whatsnew314-multiprocessing-start-method#1",
+     "rr": 2.3051114082336426,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "Python 3.14 有什麼新功能¶ - Python 3.14 有什麼新功能¶",
+     "u": "https://python.github.io/python-docs-zh-tw/pr-preview/pr-1102/whatsnew/3.14.html#whatsnew314-concurrent-futures-start-method#1",
+     "rr": 2.3051114082336426,
+     "au": 4,
+     "date": ""
+    }
+   ]
+  },
+  {
+   "cat": "fresh",
+   "query": "Linux 内核 6.12 变更",
+   "latency_s": 0.62,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.4765625,
+   "rerank_med": 1.58,
+   "rerank_max": 1.927229642868042,
+   "rerank_ge15": 19,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 15,
+    "4": 5
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 7,
+   "cn_titles": 2,
+   "top5": [
+    {
+     "t": "",
+     "u": "https://www.kernel.org/pub/linux/kernel/v6.x/ChangeLog-6.12.7",
+     "rr": 1.927229642868042,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "https://www",
+     "u": "https://tracker.debian.org/media/packages/l/linux-signed-arm64/changelog-6.12.431bpo121#35",
+     "rr": 1.84783935546875,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "",
+     "u": "https://www.kernel.org/pub/linux/kernel/v6.x/ChangeLog-6.12.5",
+     "rr": 1.7706148624420166,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "",
+     "u": "https://cdn.kernel.org/pub/linux/kernel/v6.x/ChangeLog-6.12.5",
+     "rr": 1.7552735805511477,
+     "au": 4,
+     "date": ""
+    },
+    {
+     "t": "ad3920935cd244fbc795556dbba8ed6a9941132d - kernel/common - a",
+     "u": "https://android.googlesource.com/kernel/common/+/ad3920935cd244fbc795556dbba8ed6a9941132d#1",
+     "rr": 1.7245908975601196,
+     "au": 4,
+     "date": ""
+    }
+   ]
+  },
+  {
+   "cat": "fresh",
+   "query": "今年 AI 创业方向",
+   "latency_s": 0.71,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.9589858055114744,
+   "rerank_med": 2.05,
+   "rerank_max": 2.368641002226616,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 14,
+    "4": 6
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 4,
+   "cn_titles": 20,
+   "top5": [
+    {
+     "t": "36创主办的“AI出海投融资专场路演”在中国（杭州）人工智能小镇举行",
+     "u": "https://cn.chinadaily.com.cn/a/202612/04/WS6b12203be4b0e14252fcf42f.html",
+     "rr": 2.368641002226616,
+     "au": 4,
+     "date": "2026-12-03"
+    },
+    {
+     "t": "AI赋能“手搓”打开创业新风口",
+     "u": "https://www.xinhuanet.com/tech/20260126/fa9a009ea2d140cc8277d056ba1e708b/c.html#1",
+     "rr": 2.2426114082336426,
+     "au": 4,
+     "date": "2026-01-25"
+    },
+    {
+     "t": "从“创意”到“生意” AI赋能“手搓”打开创业新风口",
+     "u": "https://www.stcn.com/article/detail/3611002.html#1",
+     "rr": 2.1957364082336426,
+     "au": 4,
+     "date": "2026-01-25"
+    },
+    {
+     "t": "大模型之后的AI走向 下一个爆发点在哪里 | 36氪 2026WISE商业之王大会",
+     "u": "https://news.qq.com/rain/a/20261202A0ABOP00?id=20261202A0ABOP00&path=a&app=news&suid=&redirect_pc=1",
+     "rr": 2.1522888278463452,
+     "au": 3,
+     "date": "2026-12-01"
+    },
+    {
+     "t": "从写周报到健康管理，年轻人的AI创业在做什么？ - 首页 > 新闻 > 从写周报到健康管理，年轻人的AI创业在做什么",
+     "u": "https://vs.cns.com.cn/video/detailTemp/674916.html?id=674916#1",
+     "rr": 2.1488614082336426,
+     "au": 4,
+     "date": ""
+    }
+   ]
+  },
+  {
+   "cat": "multi",
+   "query": "DeepSeek 和 OpenAI 谁的 MoE 论文更早",
+   "latency_s": 0.64,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.165880799293518,
+   "rerank_med": 1.31,
+   "rerank_max": 1.6144258975982666,
+   "rerank_ge15": 3,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 19,
+    "4": 1
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 5,
+   "cn_titles": 14,
+   "top5": [
+    {
+     "t": "title: \"Sparse / MoE Transformers\" - | [Switch Transformers]",
+     "u": "https://raw.githubusercontent.com/quantified-uncertainty/longterm-wiki/25916e67fd8a7daab0227cfcac56bab705602957/content/docs/knowledge-base/intelligence-paradigms/sparse-moe.mdx#2",
+     "rr": 1.6144258975982666,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "feat(13-moe-efficient): 完成家族 README + 4 节点 · zkywsg/Daily-LL",
+     "u": "https://github.com/zkywsg/Daily-LLM/commit/a3428b26496c7711f46800ff9a5180207c6ddb88#6",
+     "rr": 1.567737102508545,
+     "au": 3,
+     "date": "2019-07-04"
+    },
+    {
+     "t": "MoE 混合专家前世今生（发展历史） - MoE 混合专家前世今生（发展历史）",
+     "u": "https://www.eet-china.com/mp/a428885.html#1",
+     "rr": 1.5176626443862915,
+     "au": 3,
+     "date": "2025-08-13"
+    },
+    {
+     "t": "专访上海交大讲席教授徐雷：人工智能走了20年弯路之后 - 其实并不象某些人想当然的那样，该学习理论发表于现今公认的最高顶",
+     "u": "https://www.iyiou.com/news/202502171090409#3",
+     "rr": 1.4801955223083496,
+     "au": 3,
+     "date": "2025-02-16"
+    },
+    {
+     "t": "",
+     "u": "https://raw.githubusercontent.com/quantified-uncertainty/longterm-wiki/050429e2e8e6c88dcdcd6de8d1c34cf5acc2837e/content/docs/knowledge-base/intelligence-paradigms/sparse-moe.mdx#1",
+     "rr": 1.405680775642395,
+     "au": 3,
+     "date": ""
+    }
+   ]
+  },
+  {
+   "cat": "multi",
+   "query": "CachyOS 和 Arch Linux 的关系",
+   "latency_s": 0.57,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.5176626443862915,
+   "rerank_med": 1.58,
+   "rerank_max": 1.8319802284240725,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 20,
+    "4": 0
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 1,
+   "cn_titles": 2,
+   "top5": [
+    {
+     "t": "Arch-based distributions (فارسی)",
+     "u": "https://wiki.archlinux.org/title/Arch-based_distributions_(%d9%81%d8%a7%d8%b1%d8%b3%db%8c)#1",
+     "rr": 1.8319802284240725,
+     "au": 3,
+     "date": "2026-11-15"
+    },
+    {
+     "t": "CachyOS - 维基百科，自由的百科全书",
+     "u": "https://zh.wikipedia.org/zh-hans/CachyOS",
+     "rr": 1.709249496459961,
+     "au": 3,
+     "date": "2025-06-26"
+    },
+    {
+     "t": "CachyOS",
+     "u": "https://baike.baidu.com/item/CachyOS/67612806?bst=1795506923.7a23f40d33842814",
+     "rr": 1.6936248540878296,
+     "au": 3,
+     "date": "2026-11-23"
+    },
+    {
+     "t": "CachyOS",
+     "u": "https://baike.baidu.com/item/CachyOS?bst=1793436007.2538e2eb9178e71c",
+     "rr": 1.677775263786316,
+     "au": 3,
+     "date": "2026-07-22"
+    },
+    {
+     "t": "",
+     "u": "https://raw.githubusercontent.com/LCTT/TranslateProject/refs/heads/master/published/202304/20230407.3%20%E2%AD%90%EF%B8%8F%E2%AD%90%EF%B8%8F%20CachyOS%20Arch-based%20Distro%20for%20Speed%20and%20Ease%20of%20Use.md#1",
+     "rr": 1.6698505878448486,
+     "au": 3,
+     "date": "2023-04-06"
+    }
+   ]
+  },
+  {
+   "cat": "multi",
+   "query": "Claude Code 怎么接 DeepSeek",
+   "latency_s": 0.66,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.9192906618118288,
+   "rerank_med": 2.08,
+   "rerank_max": 2.2894864082336426,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 17,
+    "4": 3
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 3,
+   "cn_titles": 14,
+   "top5": [
+    {
+     "t": "ccl command - github.com/claude-code-launch/ccl",
+     "u": "https://pkg.go.dev/github.com/claude-code-launch/ccl@v1.1.1#1",
+     "rr": 2.2894864082336426,
+     "au": 4,
+     "date": "2026-06-23"
+    },
+    {
+     "t": "ccl command - github.com/claude-code-launch/ccl - ccl",
+     "u": "https://pkg.go.dev/github.com/claude-code-launch/ccl@v1.0.4#AutoInstall#1",
+     "rr": 2.2738614082336426,
+     "au": 4,
+     "date": "2026-06-11"
+    },
+    {
+     "t": "使用 Anthropic API | DeepSeek API Docs",
+     "u": "https://api-docs.deepseek.com/zh-cn/guides/anthropic_api/",
+     "rr": 2.1957364082336426,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "ClaudeCode-接入国产大模型",
+     "u": "https://developer.cloud.tencent.cn/article/2710642?policyId=1003",
+     "rr": 2.1488614082336426,
+     "au": 3,
+     "date": "2026-07-15"
+    },
+    {
+     "t": "一个配置文件搞定！Claude Code 多模型智能切换",
+     "u": "https://cloud.tencent.cn/developer/article/2568790?policyId=1004#1",
+     "rr": 2.1488614082336426,
+     "au": 3,
+     "date": "2025-09-16"
+    }
+   ]
+  },
+  {
+   "cat": "multi",
+   "query": "bge-small-zh 和 m3e 哪个更适合中文检索",
+   "latency_s": 0.68,
+   "error": null,
+   "n": 20,
+   "rerank_min": 0.9578604698181152,
+   "rerank_med": 1.11,
+   "rerank_max": 1.8012975454330444,
+   "rerank_ge15": 5,
+   "rerank_lt10": 4,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 1,
+    "2": 11,
+    "3": 8,
+    "4": 0
+   },
+   "auth_ge3": 8,
+   "summary_len_med": 1082,
+   "summary_len_min": 287,
+   "date_null": 9,
+   "cn_titles": 14,
+   "top5": [
+    {
+     "t": "Blame for README.md · BAAI/bge-small-zh at refs/pr/1 - | Mod",
+     "u": "https://huggingface.co/BAAI/bge-small-zh/blame/refs%2fpr%2f1/README.md#3",
+     "rr": 1.8012975454330444,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "README.md · BAAI/bge-base-en at 0725d0ea6511d2ea43a67a422f44",
+     "u": "https://huggingface.co/BAAI/bge-base-en/blame/0725d0ea6511d2ea43a67a422f445e852425a789/README.md#11",
+     "rr": 1.7245908975601196,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "README.md · barisaydin/bge-base-en at main - | [BAAI/bge-sma",
+     "u": "https://huggingface.co/barisaydin/bge-base-en/blame/main/README.md#11",
+     "rr": 1.716920256614685,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "Embedding 模型怎么选？BGE/M3E/通义/智源/OpenAI 5 家中文场景实战 | 开沿科技",
+     "u": "https://www.kaiyan.net/blog/embedding-model-comparison/",
+     "rr": 1.6460763216018677,
+     "au": 2,
+     "date": "2026-06-13"
+    },
+    {
+     "t": "| [multilingual-e5-large](https://huggingface",
+     "u": "https://www.modelscope.cn/models/BAAI/bge-large-zh-v1.5/resolve/master/README.md#3",
+     "rr": 1.6144258975982666,
+     "au": 3,
+     "date": ""
+    }
+   ]
+  },
+  {
+   "cat": "multi",
+   "query": "Perplexity Search API 返回哪些字段",
+   "latency_s": 0.61,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.433431625366211,
+   "rerank_med": 1.7,
+   "rerank_max": 2.2113614082336426,
+   "rerank_ge15": 15,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 16,
+    "4": 4
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 4,
+   "cn_titles": 2,
+   "top5": [
+    {
+     "t": "Search API Overview - Perplexity",
+     "u": "https://perplexity.mintlify.app/docs/search/overview",
+     "rr": 2.2113614082336426,
+     "au": 3,
+     "date": "2026-10-26"
+    },
+    {
+     "t": "",
+     "u": "https://docs.perplexity.ai/docs/search/overview.md",
+     "rr": 2.101888418197632,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "perplexity - func (*RequestValidator) ValidateRequest ¶ adde",
+     "u": "https://pkg.go.dev/github.com/sgaunet/perplexity-go/v2@v2.16.1#6",
+     "rr": 2.006619930267334,
+     "au": 4,
+     "date": "2026-04-20"
+    },
+    {
+     "t": "perplexity - NewRequestValidator creates a new RequestValida",
+     "u": "https://pkg.go.dev/github.com/sgaunet/perplexity-go/v2@v2.16.2#6",
+     "rr": 1.9986809492111208,
+     "au": 4,
+     "date": "2026-09-20"
+    },
+    {
+     "t": "perplexity - SearchImageItem represents an image in a search",
+     "u": "https://pkg.go.dev/github.com/sgaunet/perplexity-go/v2@v2.16.0#6",
+     "rr": 1.9907419681549072,
+     "au": 4,
+     "date": "2026-04-20"
+    }
+   ]
+  },
+  {
+   "cat": "compare",
+   "query": "Rust 还是 Go 适合写 CLI 工具",
+   "latency_s": 0.82,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.3770790100097656,
+   "rerank_med": 1.49,
+   "rerank_max": 2.086010217666626,
+   "rerank_ge15": 9,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 14,
+    "3": 6,
+    "4": 0
+   },
+   "auth_ge3": 6,
+   "summary_len_med": 1670,
+   "summary_len_min": 554,
+   "date_null": 3,
+   "cn_titles": 10,
+   "top5": [
+    {
+     "t": "Why Rust? · openai/codex · Discussion #11830",
+     "u": "https://github.com/openai/codex/discussions/11830?sort=new#1",
+     "rr": 2.086010217666626,
+     "au": 3,
+     "date": "2026-02-13"
+    },
+    {
+     "t": "Rust新手必看，10分钟学会写命令行工具！ - 不吃草的牛德",
+     "u": "https://cloud.tencent.com.cn/developer/article/2659051?policyId=1003#1",
+     "rr": 2.02249813079834,
+     "au": 3,
+     "date": "2026-04-22"
+    },
+    {
+     "t": "",
+     "u": "https://marc.info/?l=freebsd-hackers&m=172546186000739&q=raw",
+     "rr": 1.8399003744125368,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "CLI Framework Selection Guide",
+     "u": "https://raw.githubusercontent.com/ancoleman/ai-design-components/refs/heads/main/skills/building-clis/references/framework-selection.md#1",
+     "rr": 1.7245908975601196,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "开发 AI Agent CLI，Python、TypeScript、Rust、Go 怎么选？12 款明星项目给出了答案 ",
+     "u": "https://www.cnblogs.com/itech/p/20230974#1",
+     "rr": 1.6619257926940918,
+     "au": 2,
+     "date": "2026-05-29"
+    }
+   ]
+  },
+  {
+   "cat": "compare",
+   "query": "btrfs 和 zfs 哪个好",
+   "latency_s": 0.49,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.5176626443862915,
+   "rerank_med": 1.65,
+   "rerank_max": 1.824309468269348,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 18,
+    "4": 2
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 2,
+   "cn_titles": 3,
+   "top5": [
+    {
+     "t": "ZFS vs Btrfs：两大现代文件系统的核心特点与对比解析 - 智维攻城狮",
+     "u": "https://cloud.tencent.cn/developer/article/2598020#1",
+     "rr": 1.824309468269348,
+     "au": 3,
+     "date": "2025-12-04"
+    },
+    {
+     "t": "",
+     "u": "https://raw.githubusercontent.com/NatTuck/hw-quest/refs/heads/master/content/classes/2025-01/cs4310/notes/30-modern-fs.md",
+     "rr": 1.7476028203964231,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "ZFS と Btrfs のコアアーキテクチャおよび信頼性比較：技術的特徴と実運用での考慮事項",
+     "u": "https://blog.qnap.com/ja/zfs-%e3%81%a8-btrfs-%e3%81%ae%e3%82%b3%e3%82%a2%e3%82%a2%e3%83%bc%e3%82%ad%e3%83%86%e3%82%af%e3%83%81%e3%83%a3%e3%81%8a%e3%82%88%e3%81%b3%e4%bf%a1%e9%a0%bc%e6%80%a7%e6%af%94%e8%bc%83-%e6%8a%80/#primary",
+     "rr": 1.6936248540878296,
+     "au": 3,
+     "date": "2026-02-08"
+    },
+    {
+     "t": "Dateisysteme der nächsten Generation für Linux",
+     "u": "https://www.storage-insider.de/dateisysteme-der-naechsten-generation-fuer-linux-a-b6a1e0ccae033582444e59d949a04322/",
+     "rr": 1.6936248540878296,
+     "au": 3,
+     "date": "2026-08-04"
+    },
+    {
+     "t": "Comparaison de l’architecture centrale et de la fiabilité en",
+     "u": "https://blog.qnap.com/fr/comparaison-de-l-architecture-centrale-et-de-la-fiabilite-entre-zfs-et-btrfs-caracteristiques-techniques-et-considerations-de-deploiement-en-conditions-reelles/",
+     "rr": 1.6936248540878296,
+     "au": 3,
+     "date": "2026-02-08"
+    }
+   ]
+  },
+  {
+   "cat": "compare",
+   "query": "本地大模型还是云端 API",
+   "latency_s": 0.61,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.709249496459961,
+   "rerank_med": 1.88,
+   "rerank_max": 2.2738614082336426,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 15,
+    "4": 5
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 0,
+   "summary_len_min": 0,
+   "date_null": 2,
+   "cn_titles": 15,
+   "top5": [
+    {
+     "t": "選擇雲端式和本機 AI 模型 - 跳到主要內容 跳過到 Ask Learn 聊天體驗",
+     "u": "https://learn.microsoft.com/zh-hk/windows/ai/cloud-ai#1",
+     "rr": 2.2738614082336426,
+     "au": 4,
+     "date": "2026-10-13"
+    },
+    {
+     "t": "在基于云的和本地 AI 模型之间进行选择",
+     "u": "https://learn.microsoft.com/zh-cn/windows/ai/cloud-ai#1",
+     "rr": 2.2113614082336426,
+     "au": 4,
+     "date": "2026-10-13"
+    },
+    {
+     "t": "選擇雲端式和本機 AI 模型",
+     "u": "https://learn.microsoft.com/zh-tw/windows/ai/cloud-ai#1",
+     "rr": 2.1957364082336426,
+     "au": 4,
+     "date": "2026-10-13"
+    },
+    {
+     "t": "端侧大模型真能替代云端算力？本地跑 AI 就绝对安全吗？",
+     "u": "https://cloud.kepuchina.cn/h5/detail?id=7467755128867430400",
+     "rr": 2.1488614082336426,
+     "au": 4,
+     "date": "2026-06-19"
+    },
+    {
+     "t": "大模型应用：本地部署 vs 云端调用：成本、隐私、效率、方式的综合考量.60 - 大模型应用：本地部署 vs 云端调用：",
+     "u": "https://developer.aliyun.com/article/1718530#1",
+     "rr": 1.966924786567688,
+     "au": 3,
+     "date": "2026-03-21"
+    }
+   ]
+  },
+  {
+   "cat": "compare",
+   "query": "Neovim 和 VSCode 对比",
+   "latency_s": 0.8,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.2320759296417236,
+   "rerank_med": 1.37,
+   "rerank_max": 1.927229642868042,
+   "rerank_ge15": 4,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 1,
+    "2": 10,
+    "3": 9,
+    "4": 0
+   },
+   "auth_ge3": 9,
+   "summary_len_med": 2461,
+   "summary_len_min": 989,
+   "date_null": 2,
+   "cn_titles": 9,
+   "top5": [
+    {
+     "t": "Neovim vs. VS Code: Welcher Editor dominiert Ihren Workflow ",
+     "u": "https://www.it-schulungen.com/wir-ueber-uns/wissensblog/neovim-vs-vs-code-welcher-editor-dominiert-ihren-workflow-im-jahr-2026.html#1",
+     "rr": 1.927229642868042,
+     "au": 3,
+     "date": "2026-03-08"
+    },
+    {
+     "t": "Mac端搭载Vim扩展的Atom与装Vim插件的VS Studio哪个更好？",
+     "u": "https://www.volcengine.com/article/2840852",
+     "rr": 1.84783935546875,
+     "au": 3,
+     "date": "2026-08-27"
+    },
+    {
+     "t": "Don’t overlook these open-source editors that outperform VS ",
+     "u": "https://tech.yahoo.com/computing/articles/don-t-overlook-open-source-190015933.html#1",
+     "rr": 1.6460763216018677,
+     "au": 3,
+     "date": "2025-12-01"
+    },
+    {
+     "t": "VSCode Diff Editor Parity Assessment",
+     "u": "https://github.com/esmuellert/codediff.nvim/blob/07c0f7dff9b722ff515d1b2d70226f0cd2e322a1/docs/development/01-origins/vscode-parity-assessment.md",
+     "rr": 1.6144258975982666,
+     "au": 3,
+     "date": "2026-12-02"
+    },
+    {
+     "t": "VSCode vs Vim/Neovim：现代编辑器与上古神器的碰撞 - VSCode vs Vim/Neovim：现代",
+     "u": "https://www.php.cn/faq/1922686.html#1",
+     "rr": 1.4614620208740234,
+     "au": 2,
+     "date": "2026-01-01"
+    }
+   ]
+  },
+  {
+   "cat": "compare",
+   "query": "Wayland 和 X11 现在该用哪个",
+   "latency_s": 0.85,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.6619257926940918,
+   "rerank_med": 1.77,
+   "rerank_max": 2.0383760929107666,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 20,
+    "4": 0
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 2849,
+   "summary_len_min": 1221,
+   "date_null": 4,
+   "cn_titles": 0,
+   "top5": [
+    {
+     "t": "Wayland/X11",
+     "u": "https://docs.godotengine.org/zh-cn/4.x/tutorials/platform/linux/wayland_x11.html",
+     "rr": 2.0383760929107666,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "Gentoo on a frame.work 16 laptop - Gentoo on a frame.work 16",
+     "u": "https://lwn.net/Articles/1053861/#1",
+     "rr": 1.974863886833191,
+     "au": 3,
+     "date": "2026-01-11"
+    },
+    {
+     "t": "Wayland/X11",
+     "u": "https://github.com/godotengine/godot-docs/blob/4b22866ffab240404ffa3d5da43cd6590b0e2324/tutorials/platform/linux/wayland_x11.rst",
+     "rr": 1.9510468244552612,
+     "au": 3,
+     "date": "2026-11-21"
+    },
+    {
+     "t": "Wayland/Xlibre - Wayland/Xlibre",
+     "u": "https://mail.kde.org/pipermail/kde-devel/2025-December/003946.html#1",
+     "rr": 1.9192906618118288,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "Wayland/X11",
+     "u": "https://docs.godotengine.org/en/latest/tutorials/platform/linux/wayland_x11.html",
+     "rr": 1.895473599433899,
+     "au": 3,
+     "date": ""
+    }
+   ]
+  },
+  {
+   "cat": "short",
+   "query": "DeepSeek 收费",
+   "latency_s": 0.86,
+   "error": null,
+   "n": 20,
+   "rerank_min": 1.9907419681549072,
+   "rerank_med": 2.11,
+   "rerank_max": 2.5863614082336426,
+   "rerank_ge15": 20,
+   "rerank_lt10": 0,
+   "auth_dist": {
+    "-1": 0,
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 20,
+    "4": 0
+   },
+   "auth_ge3": 20,
+   "summary_len_med": 1346,
+   "summary_len_min": 650,
+   "date_null": 3,
+   "cn_titles": 18,
+   "top5": [
+    {
+     "t": "模型 & 价格 | DeepSeek API Docs",
+     "u": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/?gspk=ZGFhMjcwNjJkOWZi&gsxid=pjDZ8Lnz32tfdm&ps_partner_key=ZGFhMjcwNjJkOWZi&ps_xid=pjDZ8Lnz32tfdm&pscd=get.youai.ai",
+     "rr": 2.5863614082336426,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "Models & Pricing | DeepSeek API Docs",
+     "u": "https://api-docs.deepseek.com/quick_start/pricing/",
+     "rr": 2.4144864082336426,
+     "au": 3,
+     "date": ""
+    },
+    {
+     "t": "DeepSeek开始“打表计费”？实测个人聊天仍免费，灰度功能只是成本可视化",
+     "u": "https://ishare.ifeng.com/c/s/8yOj7tdntji",
+     "rr": 2.3266080476547337,
+     "au": 3,
+     "date": "2026-11-26"
+    },
+    {
+     "t": "DeepSeek免费换流量的时代正在收尾",
+     "u": "https://www.eet-china.com/mp/a542544.html#1",
+     "rr": 2.202642236943785,
+     "au": 3,
+     "date": "2026-11-26"
+    },
+    {
+     "t": "模型价格 - 火山方舟",
+     "u": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+     "rr": 2.184932797425438,
+     "au": 3,
+     "date": "2026-12-04"
+    }
+   ]
+  }
+ ],
+ "content_probe": [
+  {
+   "query": "btrfs 和 ext4 的区别",
+   "latency_s": 0.6,
+   "err": null,
+   "content_lens": [
+    7042,
+    4478,
+    18344,
+    3689,
+    3916
+   ],
+   "n_nonempty": 5
+  },
+  {
+   "query": "DeepSeek V4 模型参数量",
+   "latency_s": 0.71,
+   "err": null,
+   "content_lens": [
+    1599,
+    969,
+    1389,
+    20480,
+    4268
+   ],
+   "n_nonempty": 5
+  },
+  {
+   "query": "2026年12月 AI 新闻",
+   "latency_s": 0.57,
+   "err": null,
+   "content_lens": [
+    1339,
+    2288,
+    1299,
+    1660,
+    1250
+   ],
+   "n_nonempty": 5
+  }
+ ],
+ "fetch_probe": [
+  {
+   "url": "https://www.perplexity.ai/page/27a8575e-fba7-4a64-b6ac-f60430508b1e",
+   "code": 404,
+   "latency_s": 0.13,
+   "err": "{\"error\":{\"message\":\"failed to fetch URL (request_id: 66c0a85c-98c3-447b-af90-1d37e5ec8358)\",\"type\":\"not_found_error\",\"param\":null,\"code\":\"not_found_e"
+  },
+  {
+   "url": "https://aihub.caict.ac.cn/daily_papers/vLZi7broJ8q1",
+   "code": 200,
+   "latency_s": 0.15,
+   "title": "【刚刚开源】DeepSeek-V4-Flash又一个能免费用上的好模型",
+   "content_len": 969
+  }
+ ]
+}

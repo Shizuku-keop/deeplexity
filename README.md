@@ -1,0 +1,144 @@
+# deeplexity
+
+可检查的检索内核。给 agent 用、给人审、能自己重放。
+
+> 现在所有的 AI 搜索，输出的都是答案。deeplexity 输出的是答案，以及一条能倒查回原始网页字节的证据链。
+
+## 输出长什么样
+
+```
+$ ./dp ask "minimaxM4MoE 专家数量"
+
+[1] M4 共有 384 个路由专家，另设 1 个共享专家
+     ↳ https://github.com/MiniMax-AI/MiniMax-M4
+[2] 每 token 激活 4 个路由专家 + 1 个共享专家，共 5 个
+     ↳ https://sebastianraschka.com/llm-architecture-gallery/models/minimax-m4-2-74t-a66b
+...
+
+推论（由上面的事实推出，不是原文逐字写的）：
+  ~ 「专家数量」要区分总专家数与每 token 激活数：前者 385，后者 5。
+    前者决定参数容量，后者决定单次前向的实际计算量。
+     ⇐ 依据 [1][2]
+
+资料未覆盖：
+  · 技术报告原文中关于专家数量的逐字表述（当前只有二手架构解读）
+  · 共享专家是否在全部 64 个 MoE 层中都存在
+
+事实 12 条通过校验，0 条因挂不上证据被丢弃
+推论 6 条成立，0 条因前提失效被丢弃
+```
+
+两点和普通 AI 搜索不一样：
+
+- **`[n]` 是事实，`~` 是推论。** 事实必须逐字对得上原文；推论允许归纳，
+  但必须写明它是由哪几条事实推出来的。事实一旦被丢弃，引用它的推论**自动失效**。
+- **`dp verify <run_id>` 能把任何一次问答完整重放**，逐条核对 quote 是否仍在原文里。
+
+## 它不做什么
+
+模型是别人的，索引是别人的。这里没有重排模型、没有向量库、没有流式 UI、没有多轮对话。
+底座只保证一件事：**每一句结论都能追溯到某一份已存证的正文。**
+
+## 安装
+
+只要 Python 3.10+ 和 `requests`。不需要编译，不需要虚拟环境。
+
+```bash
+git clone https://github.com/Shizuku-keop/deeplexity.git
+cd deeplexity
+pip install requests        # 或者用系统包
+
+./dp ask "btrfs 的 CoW 省了什么开销"
+```
+
+第一次运行会让你贴 DeepSeek API key（[在这里申请](https://platform.deepseek.com/api_keys)）。
+输入不回显，会问你要不要存下来。
+
+也可以不用交互式输入，任选一种预先配好：
+
+```bash
+export DEEPSEEK_API_KEY=sk-...              # 环境变量
+echo "DEEPSEEK_API_KEY=sk-..." > .env       # 项目根目录（已 gitignore）
+echo "sk-..." > ~/.config/deeplexity/key    # 用户级，chmod 600
+```
+
+解析顺序：环境变量 → `.env` → `~/.config/deeplexity/key` → 交互式输入。
+key 不会写进项目目录，也不会打日志。
+
+## 用法
+
+```bash
+./dp search "DeepSeek V4 参数量"        # 只出候选，不抓正文
+./dp fetch https://example.com/x        # 抓一页并存证
+./dp ask "DeepSeek V4 上下文多长"        # 全链路，写 journal
+./dp verify <run_id>                    # 重放校验证据链
+./dp log                                # 历史问答
+./dp stats                              # 看看库里有什么
+```
+
+`ask` 默认：2 路召回 → 合并打分 → 取前 6 篇（尽量不同域名）→ 抓正文（整段 45s 硬截止）
+→ 结构化生成（关 thinking，10–16 条事实）→ quote 校验。
+
+调参：`--pick 8` 多抓两篇，`--max-claims 20` 放宽上限，`--thinking` 打开思考模式
+（更慢更细：约 70s，事实数翻倍）。
+
+## 怎么保证不胡说
+
+| 问题 | 做法 |
+|---|---|
+| 引用张冠李戴 | 生成时强制模型把支撑原句抄回来，落库前做子串匹配，对不上就丢 |
+| 推论没有依据 | 每条推论必须指向存活的事实，前提失效则连带作废 |
+| 排序信号不可信 | 不用官方的 `authority` / `rerank_score`，自己算多路召回共识分 |
+| 资料不足却硬答 | `gaps` 是结构里的必填字段，不是 prompt 里的口头承诺 |
+| 静默失败 | 解析失败、截断误判、超上限截断，各自单独计数，不许混进「幻觉」 |
+
+为什么这么设计、哪些路走不通、踩过哪些坑，都在 [`docs/DESIGN.md`](docs/DESIGN.md)。
+
+## 实测
+
+```
+通过 6/6 条查询
+事实 79/79 可倒查
+推论 35 条成立，2 条因前提失效被丢弃
+幻觉嫌疑 1 条（模型把英文原文翻译成中文当 quote 交，被正确拦下）
+单条耗时 9–20 秒
+```
+
+小样本，只能说明链路是通的，不能说明答案好用。
+
+同一道题（btrfs CoW）跟 Perplexity 做过对照：**那一题它明显赢，**因为它能讲机制，
+而逐字校验压制了归纳。追平这一步的办法是 `inferences` 字段，见
+[`bench/compare-btrfs-cow.md`](bench/compare-btrfs-cow.md)。
+
+## 已知缺陷
+
+- 虚假前提时容易退化成「资料 3 称……」的元描述，诚实但信息量低
+- 单路检索时共识分退化（hits 恒 1），`search` 子命令就是这个状态
+- 多样性选取会牺牲一点相关性，`per_site=2` 是拍的，没有数据支撑最优值
+- 8000 字符截断会切掉正文后半，能识别但不自动重抓
+- `date` 缺失率 0–45%，时效性问题只能软排序
+- `--code` 是很粗的开关，会把 GitHub commit 页和十年前的翻译 Markdown 顶上来
+- 引用校验靠字符匹配，无法区分「合法转述」和「张冠李戴」——这是方法本身的上限
+
+完整清单在 [`docs/DESIGN.md`](docs/DESIGN.md)。
+
+## 目录
+
+```
+kernel/
+  models.py     三个核心对象
+  config.py     key 与数据目录
+  store.py      证据库（sha256 内容寻址）+ journal
+  retrieve.py   多路召回 + 共识分
+  fetch.py      正文抓取 + 重试策略
+  gens.py       改写 / 结构化生成 / quote 校验
+  cli.py        命令行
+dp              CLI 入口
+docs/           设计说明与架构 PDF
+probe/          检索信号分布的实测脚本与原始返回
+data/           本地数据（gitignore）
+```
+
+## License
+
+MIT
