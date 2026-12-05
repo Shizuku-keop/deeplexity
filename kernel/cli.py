@@ -19,7 +19,7 @@ from pathlib import Path
 from . import __version__
 from .config import DEFAULT_CHAT_MODEL, key_hint
 from .fetch import fetch_many, fetch_one
-from .gens import rewrite_query, synthesize, _norm_for_match
+from .gens import build_history, rewrite_query, synthesize, _norm_for_match
 from .models import Answer, Evidence
 from .retrieve import (build_paths, is_primary_source, merge_and_score,
                        pick_diverse, recall, summarize_scores)
@@ -38,7 +38,8 @@ def _p(msg: str = "") -> None:
 
 def cmd_search(args: argparse.Namespace, store: Store) -> int:
     q = args.query
-    paths = build_paths(q, rewritten=None, time_intent=args.time, code_intent=args.code)
+    paths = build_paths(q, rewritten=None, english=None,
+                        time_intent=args.time, code_intent=args.code)
     _p(f"多路召回：{len(paths)} 路")
     t0 = time.time()
     cands, diag = recall(paths, count=args.count, workers=args.workers)
@@ -105,9 +106,26 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
 
     timings: dict[str, float] = {}
 
+    # ── 线程：决定这一轮要不要带上下文 ──
+    # 默认每次独立（无状态），要追问就显式 -c / --thread。
+    # 不做「自动接上一条」——那个行为猜不准，而且会让复现变得不可能。
+    thread_id = getattr(args, "thread", None)
+    if getattr(args, "cont", False):
+        thread_id = store.last_thread() or run_id
+    prev: list[dict] = []
+    if thread_id:
+        prev = store.thread(thread_id, limit=6)
+        # 末条可能就是这一轮（重跑同一问题），去掉更安全
+        prev = [r for r in prev if r.get("run_id") != run_id]
+    history = build_history(prev)
+    if history:
+        _p(f"      线程 {thread_id}  带入 {len(prev)} 轮上下文（{len(history)} 字）")
+    elif thread_id:
+        _p(f"      线程 {thread_id}  首轮")
+
     t = time.time()
     _p("[1/4] 改写查询")
-    rw = rewrite_query(q, model=args.fast_model)
+    rw = rewrite_query(q, model=args.fast_model, history=history)
     timings["rewrite"] = round(time.time() - t, 2)
     _p(f"      → {rw['rewritten']}   time={rw['time_intent']} code={rw['code_intent']}")
     if rw.get("error"):
@@ -118,6 +136,7 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
     paths = build_paths(
         q,
         rewritten=rw["rewritten"],
+        english=rw.get("english"),
         time_intent=rw["time_intent"] or args.time,
         code_intent=rw["code_intent"] or args.code,
     )
@@ -157,7 +176,8 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
     t = time.time()
     _p(f"[4/4] 结构化生成（{args.model}）")
     answer = synthesize(q, usable, model=args.model, per_item_chars=args.chars,
-                        thinking=args.thinking, max_claims=args.max_claims)
+                        thinking=args.thinking, max_claims=args.max_claims,
+                        history=history)
     timings["synthesize"] = round(time.time() - t, 2)
     _p(f"      用时 {timings['synthesize']}s")
     answer.query = q
@@ -165,6 +185,7 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
     elapsed = time.time() - t0
     rec = {
         "run_id": run_id,
+        "thread_id": thread_id or run_id,
         "ts": now_iso(),
         "query": q,
         "rewritten": rw["rewritten"],
@@ -185,6 +206,27 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
     return 0
 
 
+_TIER_LABEL = {
+    "academic": "学术",
+    "wire": "通讯社",
+    "encyclopedia": "百科",
+    "primary": "一手源",
+    "official": "官方",
+    "republisher": "转载",
+}
+
+
+def _tier_tag(url: str) -> str:
+    """在 URL 后面标一下来源层级。让「这条来自 arXiv 还是来自转载」一眼可见。"""
+    try:
+        from .retrieve import source_tier
+
+        label = _TIER_LABEL.get(source_tier(url))
+    except Exception:
+        return ""
+    return f"  [{label}]" if label else ""
+
+
 def _render_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: float,
                    ranked: int) -> None:
     print()
@@ -198,7 +240,7 @@ def _render_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: fl
         for eid in c.evidence_ids:
             ev = next((e for e in evs if e.evidence_id == eid), None)
             if ev:
-                print(f"     ↳ {ev.final_url or ev.url}")
+                print(f"     ↳ {ev.final_url or ev.url}{_tier_tag(ev.url)}")
 
     if ans.inferences:
         print()
@@ -287,6 +329,34 @@ def cmd_verify(args: argparse.Namespace, store: Store) -> int:
         bad += dead_inf
 
     return 0 if bad == 0 else 1
+
+
+# ---------------- thread ----------------
+
+def cmd_thread(args: argparse.Namespace, store: Store) -> int:
+    tid = args.thread_id or store.last_thread()
+    if not tid:
+        print("还没有任何线程记录")
+        return 0
+    recs = store.thread(tid, limit=1000)
+    if not recs:
+        print(f"没有找到线程 {tid}")
+        return 1
+    if args.json:
+        print(json.dumps(recs, ensure_ascii=False, indent=1))
+        return 0
+
+    print(f"线程 {tid}  共 {len(recs)} 轮")
+    print("=" * 68)
+    for i, r in enumerate(recs, 1):
+        a = r.get("answer") or {}
+        print(f"\n[{i}] {r.get('query','')}")
+        print(f"    {len(a.get('claims') or [])} 事实 · "
+              f"{len(a.get('inferences') or [])} 推论 · "
+              f"{len(a.get('gaps') or [])} 未覆盖 · {r.get('elapsed_s',0)}s")
+        for c in (a.get("claims") or [])[:3]:
+            print(f"    · {(c.get('text') or '')[:76]}")
+    return 0
 
 
 # ---------------- log ----------------
@@ -393,6 +463,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     a = sub.add_parser("ask", help="全链路问答")
     a.add_argument("query")
+    a.add_argument("-c", "--continue", action="store_true", dest="cont",
+                   help="接上一次的线程追问（带上历史上下文）")
+    a.add_argument("--thread", default=None,
+                   help="接指定线程追问；给新名字则开一条新线程")
     a.add_argument("--pick", type=int, default=6, help="抓取并喂给模型的篇数")
     a.add_argument("--flat-pick", action="store_true", dest="flat_pick",
                    help="按排名直取（默认按域名轮转，保证来源多样性）")
@@ -412,6 +486,12 @@ def build_parser() -> argparse.ArgumentParser:
     v = sub.add_parser("verify", help="重放校验某次问答的证据链")
     v.add_argument("run_id")
     v.set_defaults(func=cmd_verify)
+
+    th = sub.add_parser("thread", help="看一条线程的全部问答")
+    th.add_argument("thread_id", nargs="?", default=None,
+                    help="不给则看最近一条")
+    th.add_argument("--json", action="store_true")
+    th.set_defaults(func=cmd_thread)
 
     lg = sub.add_parser("log", help="列出历史问答")
     lg.add_argument("-n", type=int, default=20, help="显示多少条（默认 20）")

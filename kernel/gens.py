@@ -33,8 +33,13 @@ REWRITE_SYS = """你是检索查询改写器。把用户问题改写成一条语
 - 判断问题是否带时间意图（最新/今年/最近/现在/价格现值）
 - 判断问题是否需要代码或文档站（涉及 API、库、语法、报错）
 
+另外给出英文检索式（english）：
+- 把同一条问题译成英文。专有名词、产品名、人名保留原样，不要硬译。
+- 目的是让检索能打到国际一手源，所以用英文世界会说这句话的方式，不是逐字翻译。
+- 已经是英文的问题，english 留空字符串。
+
 只输出 JSON：
-{"rewritten": "...", "time_intent": true/false, "code_intent": true/false}"""
+{"rewritten": "...", "english": "...", "time_intent": true/false, "code_intent": true/false}"""
 
 SYNTH_SYS = """你是分析器，输出分两类内容：抄来的事实（claims）和自己推出来的结论（inferences）。
 只有前者需要逐字对上原文；后者允许你做归纳、解释机制、指出因果，但必须交代原料来自哪几条 claim。
@@ -188,13 +193,51 @@ def _loads_loose(text: str) -> dict[str, Any]:
     return {}
 
 
-def rewrite_query(query: str, *, model: str = DEFAULT_CHAT_MODEL) -> dict[str, Any]:
+def build_history(prev: list[dict[str, Any]], *, max_chars: int = 1600) -> str:
+    """把前几轮压成一段紧凑上下文。
+
+    压的是「问过什么、答出了什么」，不是原始输出。
+    上下文给太长会把这一轮的资料挤掉，而且模型会开始复述上一轮的句子。
+    """
+    if not prev:
+        return ""
+    lines: list[str] = []
+    for r in prev:
+        ans = r.get("answer") or {}
+        q = (r.get("query") or "").strip()
+        if not q:
+            continue
+        lines.append(f"· 问：{q}")
+        claims = ans.get("claims") or []
+        if claims:
+            heads = "；".join((c.get("text") or "")[:46] for c in claims[:3])
+            lines.append(f"  答：{heads}")
+        infs = ans.get("inferences") or []
+        if infs:
+            lines.append(f"  推论：{(infs[0].get('text') or '')[:70]}")
+        gaps = ans.get("gaps") or []
+        if gaps:
+            lines.append(f"  未覆盖：{(gaps[0] or '')[:56]}")
+    text = "\n".join(lines)
+    return text[-max_chars:] if len(text) > max_chars else text
+
+
+def rewrite_query(query: str, *, model: str = DEFAULT_CHAT_MODEL,
+                  history: str = "") -> dict[str, Any]:
     """轻量改写。失败时原样透传，绝不阻塞主链路。"""
     try:
+        user_msg = query
+        if history:
+            user_msg = (
+                f"【之前的对话】\n{history}\n\n"
+                f"【这一轮的问题】\n{query}\n\n"
+                "注意：这一轮可能是追问。代词（他/它/这个/那个）和省略的主语"
+                "要按上面的对话补全，改写出的检索式必须能独立成立。"
+            )
         raw = _chat(
             [
                 {"role": "system", "content": REWRITE_SYS},
-                {"role": "user", "content": query},
+                {"role": "user", "content": user_msg},
             ],
             model=model,
             timeout=30.0,
@@ -206,12 +249,14 @@ def rewrite_query(query: str, *, model: str = DEFAULT_CHAT_MODEL) -> dict[str, A
             rewritten = query
         return {
             "rewritten": rewritten[:128],
+            "english": str(obj.get("english") or "").strip().strip('"')[:128],
             "time_intent": bool(obj.get("time_intent")),
             "code_intent": bool(obj.get("code_intent")),
         }
     except Exception as e:
         return {
             "rewritten": query,
+            "english": "",
             "time_intent": False,
             "code_intent": False,
             "error": f"{type(e).__name__}: {e}"[:160],
@@ -373,6 +418,7 @@ def synthesize(
     per_item_chars: int = MAX_EVIDENCE_CHARS,
     thinking: bool = False,
     max_claims: int = 16,
+    history: str = "",
 ) -> Answer:
     created = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     if not evidences:
@@ -380,7 +426,15 @@ def synthesize(
                       created_at=created)
 
     context = build_context(evidences, per_item_chars=per_item_chars)
+    hist_block = ""
+    if history:
+        hist_block = (
+            f"【之前的对话，仅供理解这一轮在问什么】\n{history}\n\n"
+            "如果这一轮是追问：只回答这一轮新增的部分，不要重复上一轮已有的内容；"
+            "但如果推算需要上一轮的事实，可以在推理里引用它，并说明「沿用上一轮」。\n\n"
+        )
     user = (
+        f"{hist_block}"
         f"问题：{query}\n\n"
         f"资料共 {len(evidences)} 条：\n\n{context}\n\n"
         "请只依据以上资料作答，输出规定的 JSON。"

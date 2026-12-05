@@ -31,6 +31,7 @@ class Candidate:
     path: str = ""
     paths_hit: list[str] = field(default_factory=list)
     score: float = 0.0
+    tier: str = "normal"   # academic / wire / encyclopedia / primary / official / republisher / normal
 
     @property
     def site(self) -> str:

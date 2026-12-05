@@ -135,6 +135,23 @@ class Store:
                     continue
         return out[-limit:]
 
+    def thread(self, thread_id: str, limit: int = 12) -> list[dict[str, Any]]:
+        """取某个 thread 的历史，按时间正序。
+
+        thread 只是一种分组，没有单独的元数据表——journal 本身就是 append-only，
+        再维护一份索引只会多一个不一致的地方。
+        """
+        recs = [r for r in self.journal(limit=100_000) if r.get("thread_id") == thread_id]
+        return recs[-limit:]
+
+    def last_thread(self) -> str | None:
+        """最近一次有 thread_id 的记录。用于 `dp ask -c`。"""
+        for r in reversed(self.journal(limit=100_000)):
+            tid = r.get("thread_id")
+            if tid:
+                return str(tid)
+        return None
+
     def find_journal(self, run_id: str) -> dict[str, Any] | None:
         for rec in self.journal(limit=10_000):
             if rec.get("run_id") == run_id:

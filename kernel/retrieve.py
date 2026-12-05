@@ -53,6 +53,73 @@ PRIMARY_DOMAINS = {
     "kubernetes.io",
 }
 
+# ═══ 来源层级 ═══
+# 为什么要有这个：实测中文 query 跑出来的 100 篇证据里，
+# arxiv / nature / reuters / bloomberg / wikipedia 出现次数是 0，
+# 而 163、新浪、百家号这类转载占了近一半。
+# 根因不是引擎不给，是（a）没问过国际源（b）分数里"被几路召回"占主导，
+# 而中文有两条中文路径、英文只有一条，中文必然 hits 更高。
+# 路径数的语言不平衡被直接翻译成了分数优劣——这是设计缺陷。
+# 所以来源层级要当一等公民：它决定信息池的构成，不由路径计数决定。
+ACADEMIC_DOMAINS = {
+    "arxiv.org", "nature.com", "science.org", "cell.com", "biorxiv.org",
+    "medrxiv.org", "pubmed.ncbi.nlm.nih.gov", "ncbi.nlm.nih.gov",
+    "ieee.org", "acm.org", "springer.com", "sciencedirect.com",
+    "plos.org", "pnas.org", "ssrn.com", "jstor.org", "semanticscholar.org",
+}
+WIRE_DOMAINS = {
+    "reuters.com", "apnews.com", "bloomberg.com", "ft.com", "economist.com",
+    "wsj.com", "nytimes.com", "bbc.com", "bbc.co.uk", "theguardian.com",
+    "arstechnica.com", "theverge.com", "techcrunch.com", "wired.com",
+    "technologyreview.com", "sciencemag.org", "newscientist.com",
+}
+ENCYCLOPEDIA_DOMAINS = {"wikipedia.org", "britannica.com"}
+
+# 转载/自媒体/内容农场。不是「不能引用」，是「同样的内容优先找原发」。
+REPUBLISHER_HINTS = (
+    "baijiahao.baidu.com", "toutiao.com", "sohu.com", "163.com/dy",
+    "news.qq.com", "new.qq.com", "k.sina.com.cn", "finance.sina.cn",
+    "cctv.com/gate", "peopleapp.com", "ihangzhou", "chongdiantou",
+    "zhihu.com", "csdn.net", "jianshu.com", "juejin.cn", "51cto.com",
+    "cnblogs.com", "baike.baidu.com", "douban.com",
+)
+
+# 层级 → 加分。正数代表「更该进信息池」，负数代表「同样条件下让位」。
+TIER_BONUS = {
+    "academic": 3.5,
+    "wire": 3.0,
+    "encyclopedia": 2.0,
+    "primary": 2.0,
+    "official": 2.0,
+    "republisher": -2.0,
+    "normal": 0.0,
+}
+
+
+def source_tier(url: str) -> str:
+    """给 URL 定层级。只做域名判断，不看内容——内容质量是另一件事。"""
+    host = urlparse(url).netloc.lower()
+    host = host[4:] if host.startswith("www.") else host
+    u = url.lower()
+
+    for d in ACADEMIC_DOMAINS:
+        if host == d or host.endswith("." + d):
+            return "academic"
+    for d in WIRE_DOMAINS:
+        if host == d or host.endswith("." + d):
+            return "wire"
+    for d in ENCYCLOPEDIA_DOMAINS:
+        if host == d or host.endswith("." + d):
+            return "encyclopedia"
+    if host.endswith(".gov") or host.endswith(".edu") or host.endswith(".edu.cn"):
+        return "official"
+    if any(h in u for h in REPUBLISHER_HINTS):
+        return "republisher"
+    if is_primary_source(url):
+        return "primary"
+    return "normal"
+
+
 # 聚合/转载站：不是不能用，但同样条件下让位给一手源
 # 非文档类目标：翻译模板、补丁、锁文件。实测搜 whatsnew 会命中 python-docs-ko 的
 # .po 翻译文件，正文全是标记残留，对阅读毫无价值。
@@ -115,6 +182,16 @@ _CJK = ((0x4E00, 0x9FFF), (0x3400, 0x4DBF))
 
 def _has_cjk(s: str) -> bool:
     return any(a <= ord(ch) <= b for ch in s for a, b in _CJK)
+
+
+def lang_of(title: str, snippet: str = "") -> str:
+    """粗标语种，给渲染层用。不追求准确，只求让人知道「这段不是中文」。"""
+    t = f"{title} {snippet}"
+    if _has_cjk(t):
+        return "zh"
+    if unreadable_for_cjk(t):
+        return "other"
+    return "en"
 
 
 def unreadable_for_cjk(s: str) -> bool:
@@ -203,12 +280,32 @@ def api_search(
     return out
 
 
-def build_paths(query: str, *, rewritten: str | None = None, time_intent: bool = False,
-                code_intent: bool = False) -> list[str]:
-    """构造多路检索式。每一路都是一个独立的召回通道。"""
+def build_paths(query: str, *, rewritten: str | None = None, english: str | None = None,
+                time_intent: bool = False, code_intent: bool = False) -> list[str]:
+    """构造多路检索式。每一路都是一个独立的召回通道。
+
+    两条「跨语言 / 跨圈层」的路是这一版新加的，原因很直接：
+    只发中文 query，回来的就全是中文转载站 —— 实测 100 篇证据里
+    arxiv / nature / reuters / bloomberg / wikipedia 出现次数是 0。
+    不是引擎不给，是没问过它。
+    """
     paths = [query[:128]]
     if rewritten and rewritten[:128] != query[:128]:
         paths.append(rewritten[:128])
+
+    # 英文路：让检索打到国际一手源。这是最有效的一条 ——
+    # 同一个事实，英文世界的一手报道通常比译文更早、更完整。
+    if english and english[:128] != query[:128]:
+        paths.append(english[:128])
+
+    # 一手源定向路：不靠引擎自己认出「这是一手源」，直接点名要。
+    if english and len(english) > 12:
+        paths.append(f"{english[:92]} site:arxiv.org OR site:nature.com OR "
+                     f"site:reuters.com OR site:bloomberg.com OR site:wikipedia.org")
+    else:
+        paths.append(f"{query[:92]} site:arxiv.org OR site:nature.com OR "
+                     f"site:reuters.com OR site:bloomberg.com OR site:wikipedia.org")
+
     if code_intent:
         paths.append(f"{query[:96]} site:github.com OR site:docs.python.org OR site:developer.mozilla.org")
     if time_intent:
@@ -240,12 +337,15 @@ def recall(paths: Iterable[str], *, count: int = 20, workers: int = 4,
 def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2) -> list[Candidate]:
     """按 URL 合并、算共识分、同域限流。
 
-    score = 3.0 * hits           被几路召回（主导项）
-          + 1.5 * is_primary     一手源白名单
+    score = 3.0 * min(hits, 2)   被几路召回（封顶：路径数不该无限堆分，
+                                 否则「中文两条路 / 英文一条路」会直接变成
+                                 中文永远赢——那是路径数的差，不是质量的差）
+          + tier_bonus           来源层级（学术/通讯社/百科/一手 正分，转载 负分）
           + 0.8 * recency        软性，null 记 0
           - 1.0 * is_aggregator  聚合站点位
           - 2.5 * is_junk        翻译模板/补丁/锁文件
-          - 3.0 * unreadable     中文用户读不了的文字系统
+          - 1.5 * unreadable     读不了的文字系统。从 3.0 降到 1.5：
+                                 降权是为了可读性，不是为了丢掉信息
           - 2.0 * site_overflow  同域超 per_site_cap 条后惩罚
     """
     by_url: dict[str, Candidate] = {}
@@ -266,13 +366,15 @@ def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2) -> li
 
     merged = list(by_url.values())
     for c in merged:
+        tier = source_tier(c.url)
+        c.tier = tier  # 渲染层要显示「这条来自 arxiv / 来自转载」
         c.score = (
-            3.0 * len(c.paths_hit)
-            + (1.5 if is_primary_source(c.url) else 0.0)
+            3.0 * min(len(c.paths_hit), 2)
+            + TIER_BONUS.get(tier, 0.0)
             + 0.8 * recency_bonus(c.date)
             - (1.0 if is_aggregator(c.url) else 0.0)
             - (2.5 if is_junk_target(c.url) else 0.0)
-            - (3.0 if unreadable_for_cjk(f"{c.title} {c.snippet}") else 0.0)
+            - (1.5 if unreadable_for_cjk(f"{c.title} {c.snippet}") else 0.0)
         )
 
     # 同域限流：先按基础分排，落在同域第 3 条之后的扣分
@@ -303,9 +405,6 @@ def pick_diverse(
     if n <= 0:
         return []
 
-    def readable(c: Candidate) -> bool:
-        return not unreadable_for_cjk(f"{c.title} {c.snippet}")
-
     buckets: dict[str, list[Candidate]] = {}
     order: list[str] = []          # 首次出现的顺序，保证结果稳定
     for c in ranked:
@@ -315,32 +414,21 @@ def pick_diverse(
             order.append(s)
         buckets[s].append(c)
 
-    # 备用池：语种不可读的。只有在读得懂的不够填满名额时才动用，
-    # 因为「有材料但看不懂」好过「一个都没有」。
-    fallback = [c for c in ranked if not readable(c)]
-
+    # 外文页不再被跳过。之前的做法是「读不懂就不进名额」，
+    # 那是拿信息量换可读性——保加利亚语那篇可能是唯一报道，
+    # 丢掉它等于让答案少一个来源。现在降分归降分，取还是照取，
+    # 由渲染层标出语种，把「读不读」交给读者。
     picked: list[Candidate] = []
     for round_no in range(per_site):
         for s in order:
             if round_no < len(buckets[s]):
-                c = buckets[s][round_no]
-                if not readable(c):
-                    continue  # 语种不可读的不占正常名额
-                picked.append(c)
+                picked.append(buckets[s][round_no])
                 if len(picked) >= n:
                     return picked
 
     # 仍未取满 → 放宽域名限制，按原排名补读得懂的
     taken = {id(c) for c in picked}
     for c in ranked:
-        if id(c) in taken or not readable(c):
-            continue
-        picked.append(c)
-        if len(picked) >= n:
-            return picked
-
-    # 实在不够 → 才动用不可读的
-    for c in fallback:
         if id(c) in taken:
             continue
         picked.append(c)
