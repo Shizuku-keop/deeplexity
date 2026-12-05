@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>deeplexity — 黎曼猜想 · 52s</title>
+<style>
+/* ─────────────────────────────────────────────────────────
+   第二版演示：dp ask "黎曼猜想真的被Claude证明了吗"
+   全部数据来自真实运行（run_id 20261205-202959-22dab8），
+   14/14 事实可通过 dp verify 重放。
+
+   设计依据：Emil Kowalski 的 animate / choreograph
+   · purpose = Explanation（营销场景，允许超过 300ms）
+   · 只用 transform + opacity（走 compositor）
+   · 强缓动 cubic-bezier(0.23, 1, 0.32, 1)
+   · 永不用 scale(0)，最小 0.95
+   · 一个容器只入场一次
+   · 装饰只淡出，不做位移
+   · reduced motion：位移归零，只留透明度
+
+   时间轴由 JS 逐帧渲染（不是 CSS animation）：
+   CSS 动画在 headless 里不推进，任何时刻截图都是 t=0。
+   JS 版可用 ?t=秒 定格任意一帧。
+   ───────────────────────────────────────────────────────── */
+
+:root {
+  --bg:      #0a0a0c;
+  --term:    #101014;
+  --surface: #16161c;
+  --border:  #2a2a34;
+  --text:    #eae8e5;
+  --muted:   #8b8894;
+  --dim:     #5c5966;
+  --accent:  #ffb224;
+  --ok:      #4ade80;
+  --warn:    #f87171;
+  --mono: "JetBrains Maple Mono", "JetBrains Mono", "SF Mono", ui-monospace, Consolas, "Noto Sans Mono", monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: #000; overflow: hidden; }
+
+body {
+  display: grid;
+  place-items: center;
+  font-family: "Inter", -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#stage {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  background:
+    radial-gradient(ellipse 76% 56% at 50% 46%, #15151c 0%, transparent 72%),
+    var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  transform: scale(var(--fit, 1));
+  transform-origin: center center;
+}
+#stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 64px 64px;
+  opacity: .08;
+  -webkit-mask-image: radial-gradient(ellipse 64% 60% at 50% 46%, #000 10%, transparent 74%);
+  mask-image: radial-gradient(ellipse 64% 60% at 50% 46%, #000 10%, transparent 74%);
+  pointer-events: none;
+}
+
+.scene { position: absolute; inset: 0; visibility: hidden; }
+.scene.on { visibility: visible; }
+
+/* ═══════════ 终端 ═══════════ */
+
+.term {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 960px;
+  height: 468px;
+  background: var(--term);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  box-shadow: 0 40px 110px -12px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.02) inset;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.bar {
+  height: 34px; flex: none;
+  display: flex; align-items: center; gap: 7px;
+  padding: 0 13px;
+  background: #17171d;
+  border-bottom: 1px solid var(--border);
+}
+.dot { width: 10px; height: 10px; border-radius: 50%; }
+.dot.r { background: #ed6a5e; }
+.dot.y { background: #f4bf4f; }
+.dot.g { background: #61c554; }
+.bar span {
+  margin-left: 9px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--dim);
+}
+
+.body {
+  flex: 1;
+  padding: 14px 22px;
+  font-family: var(--mono);
+  font-size: 13.2px;
+  line-height: 1.58;
+  color: #c9c5c0;
+  overflow: hidden;
+  position: relative;
+}
+
+.prompt { color: var(--dim); }
+.cmd { color: var(--text); }
+.caret {
+  display: inline-block;
+  width: 8px; height: 1.05em;
+  background: var(--accent);
+  vertical-align: -.17em;
+  margin-left: 1px;
+}
+
+.oline {
+  position: absolute;
+  left: 22px; right: 22px;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.oline .txt { flex: 1; overflow: hidden; }
+.oline.claim { color: #ded9d3; }
+.oline .tag { color: var(--accent); flex: none; }
+.oline.url { color: #6d6a78; font-size: 11.6px; padding-left: 24px; }
+.oline.gap { color: var(--warn); opacity: .85; }
+.oline.meta { color: var(--dim); font-size: 12.4px; }
+
+/* ═══════════ 证据卡 ═══════════ */
+
+.card {
+  position: absolute;
+  left: 50%; top: 55%;
+  transform: translateX(-50%);
+  width: 800px;
+  background: var(--surface);
+  border: 1px solid #34343f;
+  border-radius: 13px;
+  padding: 26px 32px 24px;
+  box-shadow: 0 46px 120px -10px rgba(0,0,0,.9);
+}
+.crow {
+  display: flex; align-items: center; gap: 9px;
+  font-family: var(--mono);
+  font-size: 12.2px;
+  color: var(--dim);
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--border);
+}
+.crow b {
+  display: inline-block;
+  width: 8px; height: 8px;
+  border: 1px solid rgba(255,178,36,.55);
+  transform: rotate(45deg);
+  flex: none;
+}
+.qtext {
+  margin-top: 18px;
+  font-size: 18.5px;
+  line-height: 1.85;
+  color: #bab6b1;
+}
+.qtext mark {
+  color: var(--text);
+  background: none;
+  font-weight: 500;
+  padding: 0 1px;
+}
+.verdict {
+  display: flex; align-items: center; gap: 7px;
+  margin-top: 19px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ok);
+}
+.verdict span { color: var(--muted); }
+
+/* 「我相信」的对比：全片最强的一击 */
+.punch {
+  position: absolute;
+  left: 50%;
+  top: 14%;
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
+}
+.punch .media {
+  font-size: 23px;
+  color: var(--dim);
+  text-decoration: line-through;
+  text-decoration-color: rgba(248,113,113,.55);
+}
+.punch .real {
+  margin-top: 14px;
+  font-size: 31px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+.punch .real em {
+  font-style: normal;
+  color: var(--accent);
+  border-bottom: 3px solid rgba(255,178,36,.35);
+}
+
+/* ═══════════ 推论 ═══════════ */
+
+#s3 { display: flex; align-items: center; justify-content: center; }
+.infer { width: 1010px; }
+.ibadge {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  color: var(--accent);
+  letter-spacing: .04em;
+  margin-bottom: 18px;
+}
+.ibadge i {
+  display: inline-block;
+  width: 22px; height: 1px;
+  background: var(--accent);
+  opacity: .5;
+}
+.itext {
+  font-size: 25px;
+  line-height: 1.85;
+  color: #ded9d3;
+}
+.itext b {
+  color: var(--text);
+  font-weight: 600;
+  background: rgba(255,178,36,.12);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.ifrom {
+  margin-top: 26px;
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ifrom .fi {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 7px;
+  color: var(--muted);
+}
+.ifrom .sep { color: #3a3843; }
+
+/* ═══════════ gaps ═══════════ */
+
+#s4 { display: flex; align-items: center; justify-content: center; }
+.gapWrap { width: 1010px; }
+.gtitle {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--warn);
+  letter-spacing: .06em;
+  margin-bottom: 22px;
+  display: flex; align-items: center; gap: 9px;
+}
+.gtitle i {
+  display: inline-block;
+  width: 20px; height: 1px;
+  background: var(--warn);
+  opacity: .5;
+}
+.gitem {
+  font-size: 18px;
+  line-height: 1.7;
+  color: #9d99a6;
+  padding: 11px 0 11px 22px;
+  border-left: 2px solid #2f2f3a;
+  margin-bottom: 12px;
+}
+.gitem.hero {
+  color: var(--text);
+  font-size: 20px;
+  border-left-color: var(--accent);
+  background: linear-gradient(90deg, rgba(255,178,36,.07), transparent 62%);
+  padding: 14px 18px;
+  border-radius: 0 6px 6px 0;
+}
+.gitem .lbl {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--accent);
+  display: block;
+  margin-bottom: 5px;
+  letter-spacing: .05em;
+}
+.gnote {
+  margin-top: 30px;
+  font-size: 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ═══════════ 收束 ═══════════ */
+
+#s5 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#s5 .wrap { text-align: center; }
+
+.slogan {
+  font-size: 45px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -.025em;
+  text-align: center;
+}
+.slogan em { font-style: normal; color: var(--accent); }
+
+.brand {
+  margin-top: 46px;
+  font-family: var(--mono);
+  font-size: 15px;
+  color: var(--dim);
+  letter-spacing: .24em;
+}
+.verify {
+  margin-top: 18px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: #4a4754;
+  white-space: nowrap;
+}
+
+.corner {
+  position: absolute;
+  right: 22px; bottom: 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #3a3843;
+  user-select: none;
+}
+</style>
+</head>
+<body>
+
+<div id="stage">
+
+  <!-- ══════ S1：终端 ══════ -->
+  <div class="scene" id="s1">
+    <div class="term">
+      <div class="bar">
+        <i class="dot r"></i><i class="dot y"></i><i class="dot g"></i>
+        <span>~/deeplexity</span>
+      </div>
+      <div class="body">
+        <div class="cmdline" id="cmdline"><span class="prompt" id="promptSym">$</span> <span class="cmd" id="cmd"></span><i class="caret" id="caret"></i></div>
+
+        <div class="oline claim" id="L1"><span class="tag">[1]</span><span class="txt">黎曼：ζ 函数所有非平凡零点，实部都等于 1/2</span></div>
+        <div class="oline claim" id="L2"><span class="tag">[3]</span><span class="txt">阿尔珀格宣称：“<u>我相信</u>，我与 Claude 合作，发现了证明”</span></div>
+        <div class="oline url"   id="L2u">↳ finance.sina.com.cn</div>
+        <div class="oline claim" id="L3"><span class="tag">[4]</span><span class="txt">公开 4 页说明 + 约 1700 万行 Lean 代码；文字证明超 25 万页，未公开</span></div>
+        <div class="oline claim" id="L4"><span class="tag">[5]</span><span class="txt">这是尚未经数学家独立验证和理解的“草稿”</span></div>
+        <div class="oline claim" id="L5"><span class="tag">[7]</span><span class="txt">菲尔兹奖得主梅纳德：98% 可能正确，但还有几项检查要做</span></div>
+        <div class="oline claim" id="L6"><span class="tag">[8]</span><span class="txt">把这事理解为“AI 证明了这个问题”是不对的，AI 只跑了最后一小段</span></div>
+        <div class="oline gap"   id="L7"><span class="tag" style="color:var(--warn)">?</span><span class="txt">形式化验证通过，是否等价于数学意义上的证明成立</span></div>
+        <div class="oline meta"  id="L8"><span class="txt">事实 14 条通过校验 · 0 条挂不上证据 · 推论 6 条成立 · 总耗时 23.6s</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ S2：证据卡 + 「我相信」 ══════ -->
+  <div class="scene" id="s2">
+    <div class="punch" id="punch">
+      <div class="media">媒体报道：黎曼猜想被证明了</div>
+      <div class="real">原文：<em>“我相信”</em>，我发现了证明</div>
+    </div>
+
+    <div class="card" id="card">
+      <div class="crow"><b></b>finance.sina.com.cn/jjxw/2026-11-23/doc-iniztsaa0524971.shtml</div>
+      <div class="qtext" id="qtext">
+        11月20日，34岁的数学家、Anthropic公司研究员莱文特·阿尔珀格宣称：<mark id="mk">“我相信，我与Claude合作，发现了黎曼猜想的一个证明。”</mark>
+      </div>
+      <div class="verdict" id="verdict">✓ 逐字匹配 <span>· 已存证 sha256 8c4e…</span></div>
+    </div>
+  </div>
+
+  <!-- ══════ S3：推论 ══════ -->
+  <div class="scene" id="s3">
+    <div class="infer">
+      <div class="ibadge"><i></i>推论 · 不是抄的，是推出来的</div>
+      <div class="itext" id="itext">
+        严格说，目前<b>不能称“黎曼猜想已被证明”</b>。公开的只是 4 页说明加约 1700 万行形式化代码，
+        文字证明未公开，且被描述为尚未经数学家独立验证的草稿。当前状态是<b>“待核验的候选证明”</b>，
+        而非学界公认的定论。
+      </div>
+      <div class="ifrom" id="ifrom">
+        <span>⇐ 依据</span>
+        <span class="fi">[3]</span><span class="fi">[4]</span><span class="fi">[5]</span>
+        <span class="fi">[7]</span><span class="fi">[10]</span>
+        <span class="sep">· 前提失效则本条自动作废</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ S4：gaps ══════ -->
+  <div class="scene" id="s4">
+    <div class="gapWrap">
+      <div class="gtitle"><i></i>资料未覆盖 · 8 条</div>
+
+      <div class="gitem hero" id="g1">
+        <span class="lbl">连这个都问得出来 ↓</span>
+        形式化验证通过是否等价于数学意义上的证明成立
+        <span style="color:var(--dim)">（Lean 中是否存在公理假设、sorry 占位等）</span>
+      </div>
+
+      <div class="gitem" id="g2">是否已通过完整、权威的独立验证，而非论坛成员自报</div>
+      <div class="gitem" id="g3">Claude 与人类在证明中的分工明细</div>
+      <div class="gitem" id="g4">梅纳德所说“还有几项检查要做”，具体指哪些</div>
+
+      <div class="gnote" id="gnote">不知道的，它明说不知道。</div>
+    </div>
+  </div>
+
+  <!-- ══════ S5：收束 ══════ -->
+  <div class="scene" id="s5">
+    <div class="wrap">
+      <div class="slogan" id="slogan">答案会过时<br><em>证据不会</em></div>
+      <div class="brand" id="brand">deeplexity</div>
+      <div class="verify" id="verifyEl">dp verify 20261205-202959-22dab8 → 14/14 重放通过</div>
+    </div>
+  </div>
+
+  <div class="corner">R 重播 · 空格暂停 · ?t=秒 定格</div>
+</div>
+
+<script>
+/* ───────── 适配 ───────── */
+function fit() {
+  var s = Math.min(innerWidth / 1280, innerHeight / 720);
+  document.documentElement.style.setProperty('--fit', s);
+}
+addEventListener('resize', fit);
+fit();
+
+/* ───────── 工具 ───────── */
+var LIFT = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 14;
+var TOTAL = 52000;
+function el(id) { return document.getElementById(id); }
+function prog(t, a, b) {
+  if (t <= a) return 0;
+  if (t >= b) return 1;
+  var x = (t - a) / (b - a);
+  return 1 - Math.pow(1 - x, 3);
+}
+function show(id, on) { el(id).classList.toggle('on', on); }
+
+var CMD = 'dp ask "黎曼猜想真的被Claude证明了吗"';
+
+/* ───────── 时间轴 ─────────
+   0     – 3200   终端入场 + 命令逐字打出
+   3200  – 13800  事实逐条落（含「我相信」那一行）
+   13800 – 24000  证据卡：媒体报道 vs 原文措辞
+   24000 – 33500  推论 + 依据
+   33500 – 43000  gaps（Lean sorry 那条放大）
+   43000 – 52000  收束
+*/
+function render(t) {
+  show('s1', t < 14000);
+  show('s2', t >= 13800 && t < 24200);
+  show('s3', t >= 24000 && t < 33700);
+  show('s4', t >= 33500 && t < 43200);
+  show('s5', t >= 43000);
+
+  /* ── S1 ── */
+  if (t < 14000) {
+    var term = el('s1').querySelector('.term');
+
+    var pt = prog(t, 80, 820);
+    term.style.opacity = pt;
+    term.style.transform =
+      'translate(-50%,-50%) translateY(' + (1 - pt) * LIFT + 'px) scale(' + (0.965 + 0.035 * pt) + ')';
+
+    // 命令逐字：820 → 2500
+    var n = Math.floor(prog(t, 820, 2500) * CMD.length);
+    el('cmd').textContent = CMD.slice(0, n);
+    el('caret').style.opacity = t < 2650 ? 1 : 0;
+    // 命令打完就压暗（还看得见，但不抢）
+    var pdim = prog(t, 2650, 3300);
+    el('cmdline').style.opacity = 1 - 0.55 * pdim;
+
+    // 事实行：按真实顺序逐条落，间隔 1.05s
+    var rows = [
+      ['L1',  2900],
+      ['L2',  3950],
+      ['L2u', 4450],
+      ['L3',  5000],
+      ['L4',  6050],
+      ['L5',  7100],
+      ['L6',  8150],
+      ['L7',  9250],
+      ['L8',  10450]
+    ];
+    var tops = { L1: 32, L2: 59, L2u: 82, L3: 104, L4: 131, L5: 158, L6: 185, L7: 222, L8: 248 };
+    rows.forEach(function (r) {
+      var e = el(r[0]);
+      var p = prog(t, r[1], r[1] + 480);
+      e.style.opacity = p;
+      e.style.transform = 'translateY(' + (1 - p) * 7 + 'px)';
+      e.style.top = tops[r[0]] + 'px';
+    });
+
+    // 「我相信」那一行在事实都落完之后单独亮一下（12.0–13.6s）
+    var pI = prog(t, 11900, 12600);
+    var l2 = el('L2');
+    l2.style.color = pI > 0.02
+      ? 'rgb(' + Math.round(222 + (255 - 222) * pI) + ',' +
+                Math.round(217 + (178 - 217) * pI) + ',' +
+                Math.round(211 + (36 - 211) * pI) + ')'
+      : '';
+  }
+
+  /* ── S2 ── */
+  if (t >= 13800 && t < 24200) {
+    var u = t - 13800;
+
+    // 对比句先出：0.2 → 1.1
+    var pp = prog(u, 200, 1100);
+    var punch = el('punch');
+    punch.style.opacity = pp;
+    punch.style.transform = 'translateX(-50%) translateY(' + (1 - pp) * LIFT + 'px)';
+
+    // 卡片后出：1.0 → 2.0
+    var pc = prog(u, 1000, 2000);
+    var card = el('card');
+    card.style.opacity = pc;
+    card.style.transform =
+      'translateX(-50%) translateY(' + (1 - pc) * LIFT + 'px) scale(' + (0.97 + 0.03 * pc) + ')';
+
+    // 「我相信」在卡片内高亮：3.2 → 4.2
+    var pm = prog(u, 3200, 4200);
+    el('mk').style.background =
+      pm > 0
+        ? 'linear-gradient(90deg, rgba(255,178,36,.2) ' + (pm * 100) + '%, transparent ' + (pm * 100) + '%)'
+        : 'none';
+
+    // 结论：4.2 → 5.0
+    var pv = prog(u, 4200, 5000);
+    el('verdict').style.opacity = pv;
+    el('verdict').style.transform = 'translateY(' + (1 - pv) * 8 + 'px)';
+  }
+
+  /* ── S3 ── */
+  if (t >= 24000 && t < 33700) {
+    var v = t - 24000;
+
+    var pb = prog(v, 150, 900);
+    el('s3').querySelector('.ibadge').style.opacity = pb;
+
+    var pit = prog(v, 700, 1900);
+    var it = el('itext');
+    it.style.opacity = pit;
+    it.style.transform = 'translateY(' + (1 - pit) * 10 + 'px)';
+
+    var pf = prog(v, 2000, 2800);
+    var fr = el('ifrom');
+    fr.style.opacity = pf;
+    fr.style.transform = 'translateY(' + (1 - pf) * 8 + 'px)';
+  }
+
+  /* ── S4 ── */
+  if (t >= 33500 && t < 43200) {
+    var w = t - 33500;
+
+    var pt2 = prog(w, 100, 700);
+    el('s4').querySelector('.gtitle').style.opacity = pt2;
+
+    // hero gap 先出（这是最有说服力的一条）
+    var p1 = prog(w, 600, 1500);
+    var g1 = el('g1');
+    g1.style.opacity = p1;
+    g1.style.transform = 'translateY(' + (1 - p1) * LIFT + 'px)';
+
+    // 其余三条依次
+    var rest = ['g2', 'g3', 'g4'];
+    rest.forEach(function (id, i) {
+      var p = prog(w, 2100 + i * 700, 2100 + i * 700 + 620);
+      var e = el(id);
+      e.style.opacity = p;
+      e.style.transform = 'translateY(' + (1 - p) * 8 + 'px)';
+    });
+
+    var pn = prog(w, 5700, 6500);
+    var gn = el('gnote');
+    gn.style.opacity = pn;
+    gn.style.transform = 'translateY(' + (1 - pn) * 8 + 'px)';
+  }
+
+  /* ── S5 ── */
+  if (t >= 43000) {
+    var z = t - 43000;
+
+    var ps = prog(z, 150, 1250);
+    var sl = el('slogan');
+    sl.style.opacity = ps;
+    sl.style.transform = 'translateY(' + (1 - ps) * LIFT + 'px)';
+
+    var pbr = prog(z, 1200, 2100);
+    el('brand').style.opacity = pbr;
+    el('brand').style.transform = 'translateY(' + (1 - pbr) * 8 + 'px)';
+
+    var pvf = prog(z, 2200, 3200);
+    el('verifyEl').style.opacity = pvf;
+    el('verifyEl').style.transform = 'translateY(' + (1 - pvf) * 8 + 'px)';
+  }
+}
+
+/* ───────── 播放 ───────── */
+var start = null, paused = false, pausedAt = 0;
+
+function loop(now) {
+  if (start === null) start = now;
+  if (!paused) render((now - start) % TOTAL);
+  requestAnimationFrame(loop);
+}
+
+var seek = new URLSearchParams(location.search).get('t');
+if (seek !== null) {
+  render(parseFloat(seek) * 1000);
+} else {
+  requestAnimationFrame(loop);
+}
+
+addEventListener('keydown', function (e) {
+  if (e.key === 'r' || e.key === 'R') { start = null; paused = false; }
+  if (e.key === ' ') {
+    e.preventDefault();
+    if (paused) { start = performance.now() - pausedAt; paused = false; }
+    else { pausedAt = performance.now() - start; paused = true; }
+  }
+});
+</script>
+</body>
+</html>
