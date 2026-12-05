@@ -1,6 +1,6 @@
 # 本地数据与运行时产物
 data/
-.alma-snapshots/
+*-snapshots/
 .env
 
 # Python
