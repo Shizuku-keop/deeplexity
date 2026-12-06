@@ -289,7 +289,7 @@ def _run_ask(args: argparse.Namespace, store: Store) -> dict:
     t = time.time()
     _p(f"[4/4] 结构化生成（{args.model}）")
     answer = synthesize(q, usable, model=args.model, per_item_chars=args.chars,
-                        thinking=args.thinking, max_claims=args.max_claims,
+                        thinking=not getattr(args, "fast", False), max_claims=args.max_claims,
                         history=history)
     timings["synthesize"] = round(time.time() - t, 2)
     _p(f"      用时 {timings['synthesize']}s")
@@ -583,7 +583,8 @@ def cmd_chat(args: argparse.Namespace, store: Store) -> int:
 
     print(_c("deeplexity chat", "1"))
     print(_c(f"会话 {thread_id}   每个答案都能倒查到原文。", "90"))
-    print(_c("直接输问题回车即可；/q 退出，/help 看命令。", "90"))
+    mode = "快速模式（thinking 关）" if getattr(args, "fast", False) else "默认开 thinking"
+    print(_c(f"直接输问题回车即可；/q 退出，/help 看命令。{mode}", "90"))
     print()
 
     last: dict | None = None
@@ -656,12 +657,14 @@ def cmd_chat(args: argparse.Namespace, store: Store) -> int:
             model=args.model,
             fast_model=args.fast_model,
             max_claims=args.max_claims,
-            thinking=False,
+            thinking=not getattr(args, "fast", False),
+            fast=getattr(args, "fast", False),
             time=False,
             code=False,
         )
         print()
-        print(_c("  ⏳ 检索中（15–40s）… 期间不用输入，完成后敲编号可展开原文", "90"))
+        wait = "8–15s" if getattr(args, "fast", False) else "20–45s"
+        print(_c(f"  ⏳ 检索并思考中（{wait}）… 期间不用输入，完成后敲编号可展开原文", "90"))
         print()
         try:
             r = _run_ask(a, store)
@@ -855,8 +858,10 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--fast-model", default=DEFAULT_CHAT_MODEL, help="改写模型")
     a.add_argument("--max-claims", type=int, default=16, dest="max_claims",
                    help="断言数上限，超出按信息密度截断")
-    a.add_argument("--thinking", action="store_true",
-                   help="生成时启用 thinking（更慢更细致，默认关）")
+    a.add_argument("--fast", action="store_true", dest="fast",
+                   help="关掉 thinking，更快但更浅（默认开 thinking）")
+    a.add_argument("--thinking", action="store_true", dest="thinking",
+                   help="兼容旧用法：thinking 现在默认就开")
     a.add_argument("--time", action="store_true")
     a.add_argument("--code", action="store_true")
     a.set_defaults(func=cmd_ask)
@@ -875,6 +880,8 @@ def build_parser() -> argparse.ArgumentParser:
     ch.add_argument("--model", default=DEFAULT_CHAT_MODEL)
     ch.add_argument("--fast-model", default=DEFAULT_CHAT_MODEL)
     ch.add_argument("--max-claims", type=int, default=16, dest="max_claims")
+    ch.add_argument("--fast", action="store_true", dest="fast",
+                    help="关掉 thinking（默认开，质量优先）")
     ch.set_defaults(func=cmd_chat)
 
     th = sub.add_parser("thread", help="看一条线程的全部问答")
