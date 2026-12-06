@@ -7,6 +7,7 @@
     ./dp ask "DeepSeek V4 上下文多长"
     ./dp verify 20261205-183012-a1b2c3
     ./dp stats
+    ./dp mcp                              # 作为 MCP server 跑在 stdio 上
 """
 
 import sys

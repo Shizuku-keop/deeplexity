@@ -162,6 +162,35 @@ key 不会写进项目目录，也不会打日志。
 
 要快用 `--fast`。其它调参：`--pick 8` 多抓两篇，`--max-claims 20` 放宽上限。
 
+## 给 agent 用：MCP server
+
+`dp mcp` 把内核作为 MCP server 跑在 stdio 上，暴露四个工具：
+
+| 工具 | 作用 | 典型耗时 |
+|---|---|---|
+| `search` | 只出候选（标题/URL/摘要/相关性/来源层级） | 1–3s |
+| `fetch` | 抓一页并存证，返回 `evidence_id` | 1–10s |
+| `ask` | 全链路问答；每条 claim 带逐字 `quote` 与证据 id | 20–90s |
+| `verify` | 用 `run_id` 重放证据链 | <1s |
+
+Claude Code / Claude Desktop 的配置：
+
+```json
+{
+  "mcpServers": {
+    "deeplexity": {
+      "command": "/绝对路径/deeplexity/dp",
+      "args": ["mcp"],
+      "env": { "DEEPLEXITY_DATA": "/绝对路径/deeplexity/data" }
+    }
+  }
+}
+```
+
+key 的解析顺序和 CLI 完全一致（环境变量 → `.env` → `~/.config/deeplexity/key`）。
+协议没有引第三方 MCP 框架：一行一条 JSON-RPC 2.0，服务端只做转发。
+`ask` 的进度仍走 stderr，不会污染协议输出。
+
 ## 怎么保证不胡说
 
 | 问题 | 做法 |
@@ -181,6 +210,7 @@ key 不会写进项目目录，也不会打日志。
 | 站点内部搜索页冒充一手源 | path 是 `/search`、`/query` 或带 `q/wd/keyword` 参数的，按垃圾页扣分 |
 | 反爬占位页当证据 | 正文很短且命中「AI 正在深度思考」「请开启 JavaScript」这类提示语的，直接不进生成层 |
 | 材料不对题却当成答案 | 池级相关性三档：正常给答案 / 弱池叫「候选线索」/ 无相关不生成，只说明为什么 |
+| 零候选 / 全是占位页 | 不再静默退出：也落一条 `pool_grade=none` 的拒答记录，journal 可查 |
 | 不知道闸门有没有用 | `bench/negative.py` 注入四类坏 quote 量漏检率；`bench/audit.py` 在历史记录上查引用错位 |
 | 答案没回答问题 | `bench/judge.py` 交叉模型判三档（直接回答/部分回答/回避），只信趋势 |
 
@@ -224,7 +254,12 @@ kernel/
   retrieve.py   多路召回 + 共识分
   fetch.py      正文抓取 + 重试策略
   gens.py       改写 / 结构化生成 / quote 校验
+  independence.py 信源独立性（出版方去重、同文簇）
+  mcp_server.py MCP server（stdio）与四个工具
   cli.py        命令行
+bench/
+  evalset/      P3 评测集：dev / holdout / no-answer
+  evalset.py    评测集跑分器
 dp              CLI 入口
 docs/           设计说明与架构 PDF
 probe/          检索信号分布的实测脚本与原始返回

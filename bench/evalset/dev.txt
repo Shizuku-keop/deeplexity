@@ -1,0 +1,81 @@
+# dev 集：60 条。调参只能看这个文件，不许看 holdout。
+# 前 12 条来自 data/journal.jsonl 的真实提问；其余按同样的口语风格补写。
+# 选题目标准：有公开一手材料可查，不是知识问答，答错能看出来。
+
+# ── 历史真实提问（12）──
+btrfs 的 copy-on-write 具体省了什么开销
+DeepSeek V4 的上下文长度是多少
+DeepSeek Search API 每千次多少钱
+Python 3.14 的解释器有哪些性能变化
+Wayland 下 Chromium 系浏览器怎么设置代理
+Linux 内核 6.12 有哪些值得注意的改动
+Python 的 GIL 是什么
+黎曼猜想真的被Claude证明了吗
+为什么 btrfs 的 copy-on-write 会让磁盘空间凭空变多
+minimaxM4MoE 专家数量
+黄仁勋回NVIDIA了吗
+btrfs balance 和 defrag 各自什么时候该用，为什么快照下会空间暴涨
+
+# ── 操作系统 / 桌面 ──
+Linux 6.13 合并了哪些 Rust 相关改动
+systemd 257 的主要新特性
+Flatpak 和 Snap 在沙箱实现上有什么区别
+Wayland 下屏幕共享为什么需要 PipeWire
+
+# ── Python / 开发工具 ──
+Python 3.13 的 free-threaded 模式进展如何
+uv 和 pip 在依赖解析上有什么区别
+FastAPI 和 Django Ninja 怎么选
+Ruff 能替代 flake8 和 black 吗
+Pydantic v2 的性能提升来自哪里
+
+# ── 前端 ──
+React 19 的 Server Components 有什么限制
+Vue 3.5 的响应式系统改了什么
+Svelte 5 runes 和 store 的区别
+TypeScript 5.6 的 iterator helpers 怎么用
+Node.js 22 默认启用了哪些新特性
+
+# ── 数据库 / 后端 ──
+PostgreSQL 17 的 vacuum 改进
+Redis 7.4 的 hash field expiration
+Kafka 4.0 移除 ZooKeeper 的影响
+SQLite 的 WAL 模式在并发写下的表现
+
+# ── 大模型 / 训练 ──
+DeepSeek V3 和 V3.1 的区别
+MoE 模型的专家并行是怎么做的
+长上下文模型为什么会出现 lost in the middle
+什么是 speculative decoding
+RAG 和长上下文各自的适用场景
+LoRA 微调需要多少显存
+Transformer 的 KV cache 占用怎么估算
+混合精度训练里 bf16 和 fp16 的区别
+
+# ── 硬件 / 半导体 ──
+Apple M4 的神经网络引擎有多少 TOPS
+台积电 N3E 和 N3P 的差异
+HBM3E 的带宽是多少
+Wi-Fi 7 的 MLO 是什么
+RISC-V 服务器芯片目前有哪些产品
+LoongArch 在 Linux 内核里的支持情况
+
+# ── 科学 / 健康 ──
+司美格鲁肽和替尔泊肽的减重效果差异
+阿尔茨海默病的血液检测标志物有哪些
+CRISPR 碱基编辑和 prime editing 的区别
+室温超导 LK-99 后来怎么样了
+詹姆斯韦布望远镜发现了哪些早期星系
+核聚变托卡马克的能量增益记录
+钠离子电池的能量密度现状
+钙钛矿太阳能电池的稳定性问题
+
+# ── 财经 / 政策 ──
+美联储 2025 年降息了几次
+中国 2025 年的 GDP 增速目标
+英伟达数据中心业务最新季度营收
+欧盟 AI 法案对通用模型的要求
+中国芯片出口管制的最新清单
+日本央行结束负利率的时间
+美国对华关税 2025 年的变化
+比特币现货 ETF 的规模
