@@ -85,6 +85,7 @@ def run_one(q: str, extra: list[str]) -> dict:
         "verified": verified,
         "dropped": ans.get("dropped", 0),
         "dropped_truncated": ans.get("dropped_truncated", 0),
+        "dropped_translated": ans.get("dropped_translated", 0),
         "truncated": ans.get("truncated", 0),
         "inferences": len(ans.get("inferences") or []),
         "dropped_inf": ans.get("dropped_inferences", 0),
@@ -178,8 +179,10 @@ def main() -> int:
     print(f"事实 {fmt(total_verified)}/{fmt(total_claims)} 可倒查")
     print(f"推论 {fmt(total_inf)} 条成立，{fmt(total_dropped_inf)} 条因前提失效被丢弃")
     total_cut = sum(r.get("dropped_truncated", 0) for r in rows)
-    print(f"幻觉嫌疑 {fmt(total_dropped - total_cut)} 条（quote 对不上原文）"
-          f"，证据截断致丢 {fmt(total_cut)} 条，超上限截断 {fmt(total_trunc)} 条")
+    total_tr = sum(r.get("dropped_translated", 0) for r in rows)
+    print(f"幻觉嫌疑 {fmt(total_dropped - total_cut - total_tr)} 条（quote 对不上原文）"
+          f"，翻译当 quote {fmt(total_tr)} 条，证据截断致丢 {fmt(total_cut)} 条，"
+          f"超上限截断 {fmt(total_trunc)} 条")
     if rep > 1:
         print(f"（每条跑 {rep} 遍取中位数；离散度见上方每条的「离散」行）")
 

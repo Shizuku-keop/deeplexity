@@ -109,6 +109,7 @@ class Claim:
     verified: bool = False
     error: str | None = None
     truncated_evidence: bool = False  # 失败原因是证据被截断，不是幻觉
+    translated: bool = False          # 失败原因是把外文翻译成中文当 quote，不是编造
 
 
 @dataclass
@@ -145,7 +146,8 @@ class Answer:
     inferences: list[Inference] = field(default_factory=list)
     gaps: list[str] = field(default_factory=list)
     dropped: int = 0  # 校验失败被丢弃的断言数（= 幻觉嫌疑数，验收看这个）
-    dropped_truncated: int = 0  # 其中因证据截断而丢弃的（不算幻觉）
+    dropped_truncated: int = 0    # 其中因证据截断而丢弃的（不算幻觉）
+    dropped_translated: int = 0   # 因把外文翻成中文当 quote 被丢弃（方法错，不算幻觉）
     truncated: int = 0  # 超过断言上限被截掉的条数（不算失败）
     dropped_details: list[dict[str, str]] = field(default_factory=list)
     dropped_inferences: int = 0  # 因前提失效或编号越界被丢弃的推论数

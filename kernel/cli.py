@@ -402,7 +402,11 @@ def _render_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: fl
 
     print("-" * 72)
     extra = f"，{ans.truncated} 条因超出上限被截断" if ans.truncated else ""
-    cut = f"（其中 {ans.dropped_truncated} 条是证据截断，非幻觉）" if ans.dropped_truncated else ""
+    cut = ""
+    if ans.dropped_truncated:
+        cut += f"（其中 {ans.dropped_truncated} 条是证据截断，非幻觉）"
+    if getattr(ans, "dropped_translated", 0):
+        cut += f"（其中 {ans.dropped_translated} 条是翻译当 quote，非编造）"
     print(f"事实 {len(ans.claims)} 条通过校验，{ans.dropped} 条因挂不上证据被丢弃{cut}{extra}")
     if ans.inferences or ans.dropped_inferences:
         print(f"推论 {len(ans.inferences)} 条成立，{ans.dropped_inferences} 条因前提失效被丢弃")

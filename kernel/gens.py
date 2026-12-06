@@ -41,7 +41,28 @@ REWRITE_SYS = """你是检索查询改写器。把用户问题改写成一条语
 只输出 JSON：
 {"rewritten": "...", "english": "...", "time_intent": true/false, "code_intent": true/false}"""
 
-SYNTH_SYS = """你是分析器，输出分两类内容：抄来的事实（claims）和自己推出来的结论（inferences）。
+SYNTH_SYS = """你是分析器。第一步不是找材料，是读懂问题。
+
+## 先读懂问题，再动笔
+材料是原料，问题是目标。常见错误是按材料自身的话题组织答案，
+而不是回答被问到的那个问题。动手前先想清楚三件事：
+
+1. 这个问题到底在问什么？它要的是一个数字、一个机制、一个判断，
+   还是"这个说法成不成立"？
+2. 用户真正想知道的是什么？「X 真的被证明了吗」要的不是证明的细节，
+   而是「现在能不能说它成立了」。答细节是答偏了。
+3. 如果问题预设了某个前提（「为什么 X 会 Y」隐含了 X 确实会 Y），
+   而这个前提在材料里站不住，**先指出前提不成立**，再谈别的。
+   不要顺着错误前提往下答。
+
+判断是否答对了问题的方法：假装材料里的内容都还没读，只看用户的问题，
+问自己"这个答案能不能回答它"。不能就重写。
+
+材料不够回答问题时，宁可说不够，也不要用材料里别的信息凑一篇。
+「资料未覆盖」那一栏就是为此存在的，写满它比编一个好。
+
+## 输出分两类内容
+抄来的事实（claims）和自己推出来的结论（inferences）。
 只有前者需要逐字对上原文；后者允许你做归纳、解释机制、指出因果，但必须交代原料来自哪几条 claim。
 
 输出严格 JSON：
@@ -58,17 +79,27 @@ SYNTH_SYS = """你是分析器，输出分两类内容：抄来的事实（claim
 
 ## claims 的硬要求
 1. quote 必须从对应资料逐字复制，不得改写、拼接、省略中间
-2. evidence 只能填给定资料的编号
-3. 资料中找不到依据的内容不要写成 claim
-4. 断言要具体，禁止「性能优秀」「广受好评」这类无信息量表述
-5. 数字、版本号、日期必须与资料完全一致，不做四舍五入或概括
-6. claims 必须是关于世界的事实，不是关于资料的元描述。
+2. **表格行、数据行、列表项不能当 quote。**
+   这是实测踩到的真问题：原文是 markdown 表格
+     `| Tavily Basic Search | $8 | 按量 $0 |`
+   模型把它读成「Tavily 按量付费约 8 美元/千次」写进 quote —— 这是解读，
+   不是复制。表格要引用就整行照抄，包括竖线和空格；
+   但更好的做法是把它转成 claim 的 text（「Tavily Basic Search 报价 8 美元」），
+   quote 里放那一整行原文。
+3. **跨语言时 quote 必须是原语言。**
+   英文资料的 quote 就写英文，不要翻译成中文。text 字段可以写中文。
+   （翻译过的 quote 一律会被校验丢弃，等于白写。）
+4. evidence 只能填给定资料的编号
+5. 资料中找不到依据的内容不要写成 claim
+6. 断言要具体，禁止「性能优秀」「广受好评」这类无信息量表述
+7. 数字、版本号、日期必须与资料完全一致，不做四舍五入或概括
+8. claims 必须是关于世界的事实，不是关于资料的元描述。
    禁止「资料称……」「某文档提到……」当主语，直接说事实本身。
    反例：「资料称该解释器能提升性能」
    正例：「CPython 3.14 新增基于尾调用的解释器，官方预估默认单线程构建下提升约 3–5%」
-7. 来源之间存在实质冲突时用「A 说 X，另有资料说 Y」并各自引源，保留分歧，
+9. 来源之间存在实质冲突时用「A 说 X，另有资料说 Y」并各自引源，保留分歧，
    不得把冲突抹平成平均值
-8. 所有资料都只在转述同一条传闻时，把「这是传闻、未经官方确认」写清楚
+10. 所有资料都只在转述同一条传闻时，把「这是传闻、未经官方确认」写清楚
 
 ## inferences 的定位（这一节最重要）
 资料里逐字写着的是「是什么」，但用户往往要的是「为什么」和「什么时候会踩到」。
@@ -327,9 +358,38 @@ def verify_claim(claim: Claim, evidence_by_id: dict[str, Evidence]) -> Claim:
                 claim.truncated_evidence = True
                 return claim
 
+    # 跨语言翻译：quote 是中文，但所指证据正文里几乎没有中文 —— 那是翻译，不是复制。
+    #
+    # 实测：原文是 markdown 表格 `| Tavily Basic Search | $8 | 按量 $0 |`，
+    # 模型读成「Tavily 按量付费约 8 美元/千次」写进 quote。三次里两次被抓，
+    # 第三次侥幸（因为那次的证据里恰好有中文表格）。
+    # 这是结构性误解，不是随机错误 —— 所以要单独判，并把原因写清楚，
+    # 让用户知道「不是编的，是翻译的，但翻译不算证据」。
+    for eid in claim.evidence_ids:
+        ev = evidence_by_id.get(eid)
+        if ev is None:
+            continue
+        if _cjk_ratio(q) > 0.3 and _cjk_ratio(ev.markdown) < 0.05:
+            claim.verified = False
+            claim.error = (
+                "quote 被翻译成了中文，但对应证据是外文原文。"
+                "翻译不是复制，无法证明原文确实这么写 —— 请改用原语言逐字引用"
+            )
+            claim.translated = True
+            return claim
+
     claim.verified = False
     claim.error = "quote 在所指证据中找不到（疑似转述或张冠李戴）"
     return claim
+
+
+def _cjk_ratio(text: str) -> float:
+    """汉字占非空白字符的比例。用来区分「中文原文」和「中文译文」。"""
+    t = "".join(ch for ch in (text or "") if not ch.isspace())
+    if not t:
+        return 0.0
+    cjk = sum(1 for ch in t if "\u4e00" <= ch <= "\u9fff")
+    return cjk / len(t)
 
 
 INFERENCE_MIN_CHARS = 6
@@ -471,6 +531,7 @@ def synthesize(
     dropped = 0
     dropped_details: list[dict[str, str]] = []
     dropped_truncated = 0
+    dropped_translated = 0
 
     # 原始序号 → 存活的 claim。推论里的 from_claims 指的是模型输出的原始序号，
     # 所以必须按原始序号记录：只要中间有一条被丢弃，后续序号就会整体前移，
@@ -505,14 +566,22 @@ def synthesize(
 
         claim = verify_claim(Claim(text=text, evidence_ids=ids, quote=quote), by_id)
         if not claim.verified:
-            dropped += 1
-            if claim.truncated_evidence:
+            # 三类失败要分开计数，否则「幻觉嫌疑」这个验收红线会被污染：
+            #   translated  翻译当 quote ── 方法错，不是编造
+            #   truncated   证据被截断   ── 取数策略问题，不是编造
+            #   dropped     其余         ── 这才是真正的幻觉嫌疑
+            if claim.translated:
+                dropped_translated += 1
+            elif claim.truncated_evidence:
                 dropped_truncated += 1
+            else:
+                dropped += 1
             dropped_details.append({
                 "text": text[:120],
                 "quote": quote[:120],
                 "reason": claim.error or "校验失败",
                 "truncated": claim.truncated_evidence,
+                "translated": claim.translated,
             })
             continue
         claims.append(claim)
@@ -590,6 +659,7 @@ def synthesize(
     return Answer(query=query, claims=claims, inferences=inferences, gaps=gaps,
                   dropped=dropped, truncated=truncated,
                   dropped_truncated=dropped_truncated,
+                  dropped_translated=dropped_translated,
                   dropped_details=dropped_details,
                   dropped_inferences=dropped_inf,
                   model=model, created_at=created)
