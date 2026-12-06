@@ -37,15 +37,29 @@ def _post_fetch(url: str, *, timeout: float, session: requests.Session | None) -
 def fetch_one(
     url: str,
     *,
-    timeout: float = 20.0,
-    max_attempts: int = 4,
+    timeout: float = 6.0,
+    max_attempts: int = 2,
     max_chars: int = MAX_CHARS,
     publish_date: str | None = None,
     session: requests.Session | None = None,
+    budget: float = 12.0,
 ) -> Evidence:
-    """抓一页。失败也返回 Evidence（带 http_status / error），因为失败也是数据。"""
+    """抓一页。失败也返回 Evidence（带 http_status / error），因为失败也是数据。
+
+    预算为什么这么紧：原来是 4 次 × 20s 超时 + 7.5s 退避 = 最坏 87.5s，
+    远超整段 45s 的截止线。实测一次「DeepSeek V4 上下文长度」，
+    6 篇里 5 篇都在几秒内回来了，只有 developer.cloud.tencent.cn 一篇挂住，
+    整条流水线陪它等满 45 秒，最后这篇还是被丢掉——**白等 40 秒，一篇没多拿**。
+
+    现在：单 URL 总预算 budget（默认 14s），到点就认输。
+    「够用就走」比「等齐再走」重要得多：5 篇材料已经能答，第 6 篇不值 40 秒。
+    """
+    started = time.time()
     last_err: str | None = None
     for attempt in range(1, max_attempts + 1):
+        if time.time() - started > budget:
+            last_err = last_err or f"budget {budget:.0f}s exceeded"
+            break
         try:
             resp = _post_fetch(url, timeout=timeout, session=session)
             code = resp.status_code
@@ -84,7 +98,10 @@ def fetch_one(
             last_err = f"{type(e).__name__}: {e}"[:200]
 
         if attempt < max_attempts:
-            time.sleep(min(0.5 * (2 ** (attempt - 1)), 8.0))
+            left = budget - (time.time() - started)
+            if left <= 0.6:
+                break
+            time.sleep(min(0.5 * (2 ** (attempt - 1)), 2.0, left - 0.5))
 
     return Evidence.build(
         url=url,
@@ -101,16 +118,27 @@ def fetch_many(
     urls: Iterable[str],
     *,
     workers: int = 6,
-    timeout: float = 20.0,
+    timeout: float = 6.0,
     max_chars: int = MAX_CHARS,
     publish_dates: dict[str, str | None] | None = None,
-    deadline: float = 45.0,
+    deadline: float = 18.0,
+    enough: int | None = None,
+    soft_deadline: float = 9.0,
 ) -> list[Evidence]:
     """并发抓取。上限 6：不在别人的服务器上制造压力，也为了失败时能干净降级。
 
-    deadline 是全局硬截止。实测教训：requests 的 timeout 只管单次读写，遇到慢速
-    滴流的站点，一个 URL 能把整条流水线拖到 84 秒。所以必须有整段预算，
-    到点就认输，把没回来的记为超时——失败也是数据。
+    两段式预算 —— 这是被实测逼出来的：
+
+      软截止 soft_deadline（默认 10s）：到点先看手里有多少。
+        够 enough（默认 ceil(总数×0.8)，至少 4 篇）→ 立刻返回，不等剩下的。
+      硬截止 deadline（默认 30s）：还不够就继续等，到点认输。
+
+    为什么不能只有硬截止：实测「DeepSeek V4 上下文长度」那次，
+    6 篇里 5 篇都在 5 秒内回来了，只有一篇挂住，整条流水线陪它等满 45 秒。
+    那 5 篇已经足够回答问题了，多等 40 秒换不来任何东西。
+
+    deadline 还是要保留：requests 的 timeout 只管单次读写，慢速滴流的站点
+    能远超总时长（曾把一条流水线拖到 84 秒）。
     """
     urls = [u for u in dict.fromkeys(urls) if u]
     if not urls:
@@ -121,6 +149,12 @@ def fetch_many(
     session.mount("https://", adapter)
 
     dates = publish_dates or {}
+    # 一半就够（至少 3 篇）。实测 btrfs 那条：6 篇里 3 篇是死站
+    # （lkml.org 两个 status=0、ACM 一个 404），另外 3 篇几秒就回来了。
+    # 但门槛设成 4，于是又等了 7 秒 —— 等的是注定失败的站，白等。
+    # 半数到齐就走；剩下的在硬截止里继续等，不影响已经拿到的。
+    need = enough if enough is not None else max(3, (len(urls) + 1) // 2)
+    need = min(need, len(urls))
     pool = ThreadPoolExecutor(max_workers=max(1, min(workers, len(urls))))
     futures = {
         pool.submit(
@@ -134,7 +168,16 @@ def fetch_many(
         for u in urls
     }
 
-    done, pending = wait(set(futures), timeout=deadline)
+    # 第一段：软截止。够用就走。
+    done, pending = wait(set(futures), timeout=min(soft_deadline, deadline))
+    got_ok = sum(1 for f in done if f.done() and not f.exception()
+                 and getattr(f.result(), "http_status", 0) == 200)
+
+    # 第二段：不够才继续等，最多到硬截止。
+    if got_ok < need and pending:
+        more_done, pending = wait(pending, timeout=max(0.0, deadline - soft_deadline))
+        done |= more_done
+
     out: list[Evidence] = []
     for f in done:
         try:

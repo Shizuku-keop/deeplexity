@@ -100,22 +100,60 @@ def main() -> int:
     ap.add_argument("-n", "--num", type=int, default=None)
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--pass-args", default="", help="透传给 dp ask 的参数，如 '--pick 8'")
+    ap.add_argument("-r", "--repeat", type=int, default=1,
+                    help="同一条查询跑几遍。>1 时报告取中位数（见下方说明）")
     args = ap.parse_args()
 
     queries = load_queries(args.num)
     extra = args.pass_args.split() if args.pass_args else []
 
-    print(f"跑 {len(queries)} 条查询\n" + "=" * 78)
+    rep = max(1, args.repeat)
+    note = f"（每条跑 {rep} 遍，报告取中位数）" if rep > 1 else ""
+    print(f"跑 {len(queries)} 条查询{note}\n" + "=" * 78)
+
+    # 为什么需要 --repeat：
+    # 同一条查询连跑两次，事实 76 vs 77、推论失效 7 vs 4、幻觉 0 vs 2。
+    # 全部来自模型输出的随机性，不是代码差异。单次跑分看不出改动效果，
+    # 只跑一遍就下结论，等于在噪声上做优化。
+    def median(vals: list[float]) -> float:
+        v = sorted(vals)
+        n = len(v)
+        m = v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+        return int(m) if float(m).is_integer() else m
+
     rows = []
     for i, q in enumerate(queries, 1):
         print(f"[{i}/{len(queries)}] {q}", flush=True)
-        r = run_one(q, extra)
+        runs = []
+        for k in range(rep):
+            if rep > 1:
+                print(f"    第 {k + 1}/{rep} 遍…", flush=True)
+            runs.append(run_one(q, extra))
+
+        if rep == 1:
+            r = runs[0]
+        else:
+            ok_runs = [x for x in runs if x.get("ok")]
+            r = dict(ok_runs[0] if ok_runs else runs[0])
+            for k in ("claims", "verified", "dropped", "dropped_truncated",
+                      "truncated", "inferences", "dropped_inf", "gaps",
+                      "cands", "elapsed"):
+                vals = [x.get(k, 0) for x in runs if x.get("ok")]
+                if vals:
+                    r[k] = median(vals)
+            r["spread"] = {k: [x.get(k, 0) for x in runs] for k in
+                           ("claims", "dropped", "dropped_inf")}
+            r["ok"] = len(ok_runs) == rep
         rows.append(r)
         if r["ok"]:
             note = f" 截断{r['truncated']}" if r.get("truncated") else ""
             print(f"    ✓ 事实 {r['verified']}/{r['claims']} 可倒查  "
                   f"推论 {r.get('inferences',0)} 成立/{r.get('dropped_inf',0)} 失效  "
                   f"幻觉嫌疑 {r['dropped']}{note}  gaps {r['gaps']}  {r['elapsed']}s")
+            sp = r.get("spread")
+            if sp:
+                print(f"      离散：事实 {sp['claims']} · 幻觉 {sp['dropped']} · "
+                      f"推论失效 {sp['dropped_inf']}")
         else:
             reason = r.get("reason") or f"{r.get('verified')}/{r.get('claims')} 断言通过"
             print(f"    ✗ {reason}")
@@ -134,11 +172,16 @@ def main() -> int:
         total_trunc = sum(r.get("truncated", 0) for r in rows)
     total_inf = sum(r.get("inferences", 0) for r in rows)
     total_dropped_inf = sum(r.get("dropped_inf", 0) for r in rows)
-    print(f"事实 {total_verified}/{total_claims} 可倒查")
-    print(f"推论 {total_inf} 条成立，{total_dropped_inf} 条因前提失效被丢弃")
+    def fmt(x):
+        return int(x) if float(x).is_integer() else x
+
+    print(f"事实 {fmt(total_verified)}/{fmt(total_claims)} 可倒查")
+    print(f"推论 {fmt(total_inf)} 条成立，{fmt(total_dropped_inf)} 条因前提失效被丢弃")
     total_cut = sum(r.get("dropped_truncated", 0) for r in rows)
-    print(f"幻觉嫌疑 {total_dropped - total_cut} 条（quote 对不上原文）"
-          f"，证据截断致丢 {total_cut} 条，超上限截断 {total_trunc} 条")
+    print(f"幻觉嫌疑 {fmt(total_dropped - total_cut)} 条（quote 对不上原文）"
+          f"，证据截断致丢 {fmt(total_cut)} 条，超上限截断 {fmt(total_trunc)} 条")
+    if rep > 1:
+        print(f"（每条跑 {rep} 遍取中位数；离散度见上方每条的「离散」行）")
 
     out = DATA / "bench-last.json"
     out.parent.mkdir(parents=True, exist_ok=True)

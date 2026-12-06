@@ -152,6 +152,28 @@ SELF_INTRO = """我是 deeplexity —— 一个能倒查原文的检索内核，
 """
 
 
+# ═══ 查询质量闸 ═══
+# 实测踩到：`dp ask ""` 会发出去一个空检索（白花一次 API）；
+# `dp ask "???"` 更糟 —— 它从 4 篇毫不相干的页面里「推出」5 条推论。
+# 没有内容的查询不该进入检索层：它唯一能产出的就是看起来像答案的噪声。
+_MIN_QUERY_CHARS = 2
+
+
+def _query_problem(q: str) -> str | None:
+    """返回拒绝理由；None 表示可以继续。"""
+    raw = q.strip()
+    if not raw:
+        return "查询是空的"
+    # 只保留有内容的字符：汉字、字母、数字
+    meaningful = re.sub(r"[^\w\u4e00-\u9fff]+", "", raw, flags=re.UNICODE)
+    if len(meaningful) < _MIN_QUERY_CHARS:
+        return f"「{raw}」里没有可检索的内容（只有标点或符号）"
+    if len(raw) > 120:
+        # 不是拒绝，是提醒：接口 query 上限 128，超出部分会被静默截断
+        return None
+    return None
+
+
 def _is_self_ref(q: str) -> bool:
     t = re.sub(r"[\s，。？！、,.?!~…\-—]+", "", q)
     if len(t) > 18:          # 太长的多半是真问题，不是自述请求
@@ -168,6 +190,11 @@ def _run_ask(args: argparse.Namespace, store: Store) -> dict:
     run_id = _rid()
     t0 = time.time()
     q = args.query
+
+    # 查询质量闸：空查询 / 纯符号直接挡回，不进检索层。
+    bad = _query_problem(q)
+    if bad:
+        return {"rejected": True, "reason": bad, "run_id": run_id}
 
     # 自我指涉：不检索，直接自述。见 _is_self_ref 上的注释。
     if _is_self_ref(q):
@@ -311,6 +338,9 @@ def _run_ask(args: argparse.Namespace, store: Store) -> dict:
 def cmd_ask(args: argparse.Namespace, store: Store) -> int:
     r = _run_ask(args, store)
     if r is None:
+        return 2
+    if r.get("rejected"):
+        _p(f"      {r['reason']}")
         return 2
     if r.get("self_ref"):
         print()
@@ -644,6 +674,9 @@ def cmd_chat(args: argparse.Namespace, store: Store) -> int:
             continue
         if r is None:
             print(_c("  这一轮没有结果", "33"))
+            continue
+        if r.get("rejected"):
+            print(_c(f"  {r['reason']}，换个问法？", "33"))
             continue
         if r.get("self_ref"):
             print(SELF_INTRO)
