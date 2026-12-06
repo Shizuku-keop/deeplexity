@@ -183,6 +183,46 @@ def _is_self_ref(q: str) -> bool:
     return any(p in t for p in _SELF_REF_PATTERNS)
 
 
+def _no_material_result(*, store: Store, args: argparse.Namespace, query: str,
+                        run_id: str, thread_id: str | None, rw: dict,
+                        paths: list[str], ranked: list, selected: list,
+                        timings: dict, t0: float, reason: str) -> dict:
+    """零候选 / 零可用正文时，也要落一条可审计的「没有材料」记录。
+
+    此前这两条路径直接 return None —— 命令行只打一行 stderr，journal 里什么都没有。
+    后果是：真·不存在的实体（比如「量子纠缠泡面机 VX-7」）在评测里会被记成
+    「运行失败」，而不是「正确地拒答」。拒答也是答案，必须留痕。
+    """
+    timings = dict(timings)
+    timings.setdefault("median_relevance", 0.0)
+    answer = Answer(query=query, verdict="没有找到能回答这个问题的材料。")
+    answer.gaps = [
+        reason,
+        "可能的原因：问题太具体（作业题、内部数据、刚发生的事），"
+        "或者检索表达式没有覆盖到它在网上的说法。",
+        "可以换个问法、给更具体的实体名，或者直接把材料贴进来。",
+    ]
+    answer.model = args.model
+    elapsed = time.time() - t0
+    rec = {
+        "run_id": run_id, "thread_id": thread_id or run_id, "ts": now_iso(),
+        "query": query, "rewritten": rw["rewritten"], "paths": paths,
+        "n_candidates": len(ranked),
+        "score_summary": summarize_scores(ranked),
+        "selected": [c.to_dict() for c in selected],
+        "median_relevance": 0.0,
+        "weak_evidence_pool": True, "pool_grade": "none",
+        "rel_metric": "chars",
+        "evidence": [],
+        "answer": answer.to_dict(),
+        "elapsed_s": round(elapsed, 2), "timings": timings, "model": args.model,
+    }
+    store.append_journal(rec)
+    return {"rec": rec, "answer": answer, "evidences": [],
+            "ranked": len(ranked), "run_id": run_id, "elapsed": elapsed,
+            "weak_pool": True, "grade": "none"}
+
+
 def _run_ask(args: argparse.Namespace, store: Store) -> dict:
     """跑一轮问答，返回结果。cmd_ask 与 cmd_chat 共用这一条链路。
 
@@ -252,8 +292,12 @@ def _run_ask(args: argparse.Namespace, store: Store) -> dict:
     # 按来源多样性取，而不是直接取前 N —— 同域 5 篇讲同一件事不如 5 个域名各讲一面
     selected = ranked[: args.pick] if args.flat_pick else pick_diverse(ranked, args.pick)
     if not selected:
-        _p("      没有任何候选，终止")
-        return None
+        _p("      没有任何候选，按「没有对题材料」记录")
+        return _no_material_result(
+            store=store, args=args, query=q, run_id=run_id, thread_id=thread_id,
+            rw=rw, paths=paths, ranked=ranked, selected=[], timings=timings,
+            t0=t0, reason="检索层没有返回任何候选页面。",
+        )
 
     t = time.time()
     _p(f"[3/4] 抓取正文 {len(selected)} 篇")
@@ -283,8 +327,12 @@ def _run_ask(args: argparse.Namespace, store: Store) -> dict:
             continue
         usable.append(e)
     if not usable:
-        _p("      没有可用正文，终止")
-        return None
+        _p("      没有可用正文，按「没有对题材料」记录")
+        return _no_material_result(
+            store=store, args=args, query=q, run_id=run_id, thread_id=thread_id,
+            rw=rw, paths=paths, ranked=ranked, selected=selected, timings=timings,
+            t0=t0, reason="取回的页面都没有可用正文（抓取失败或全是占位页）。",
+        )
 
     # ── 取数后：整体相关性够不够？ ──
     # 相关性闸门只拦「单篇明显不对题」。但如果 6 篇全是勉强沾边的，
@@ -1166,6 +1214,13 @@ def cmd_stats(args: argparse.Namespace, store: Store) -> int:
 
 # ---------------- main ----------------
 
+def cmd_mcp(args: argparse.Namespace, store: Store) -> int:
+    """把内核作为 MCP server 暴露给 agent（stdio，一行一条 JSON-RPC）。"""
+    from .mcp_server import serve
+
+    return serve()
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="dp",
@@ -1256,6 +1311,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     st = sub.add_parser("stats", help="看看库里有什么")
     st.set_defaults(func=cmd_stats)
+
+    m = sub.add_parser("mcp", help="以 MCP server（stdio）运行，供 agent 调用")
+    m.set_defaults(func=cmd_mcp)
     return p
 
 

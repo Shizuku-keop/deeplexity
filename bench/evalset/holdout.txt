@@ -1,0 +1,46 @@
+# holdout 集：30 条。封存。
+# 只在「一次改动准备合并」时跑一次（bench/evalset.py holdout --unseal），
+# 跑完写进 IMPL 记录，然后换一批新的。平时调参不许读、不许跑、不许参考。
+# 与 dev 不重叠，领域分布相近。
+
+# ── 操作系统 / 桌面 ──
+Linux 6.11 的实时抢占改动
+GNOME 47 的新特性
+KDE Plasma 6.2 的变化
+Arch Linux 上如何配置 Secure Boot
+NixOS 的 flakes 是什么
+
+# ── Python / 开发工具 ──
+Python 3.12 的 PEP 695 语法
+mypy 和 pyright 的类型检查差异
+pytest 的 fixture 作用域
+Celery 和 Dramatiq 怎么选
+
+# ── 前端 ──
+Next.js 15 的 caching 变化
+Tailwind CSS 4 的引擎重写
+Astro 的 islands 架构
+Deno 2 的 npm 兼容性
+Bun 的 test runner 支持哪些功能
+
+# ── 数据库 / 后端 ──
+MongoDB 7 的 time series
+Elasticsearch 8 的向量检索
+gRPC 的流式传输模式
+HTTP/3 的 0-RTT 风险
+OAuth 2.1 的改动
+WebAuthn 的 passkey 同步
+
+# ── 大模型 / 硬件 ──
+Claude 3.7 的 extended thinking
+Gemini 2.5 的上下文窗口
+Llama 4 的架构
+Qwen3 的 MoE 版本
+量化模型 GPTQ 和 AWQ 的区别
+英伟达 Blackwell 的 NVLink 带宽
+三星 HBM3E 的良率问题
+
+# ── 产业 / 健康 ──
+固态电池量产时间表
+减肥药口服版本的进展
+欧洲央行 2025 年的利率路径
