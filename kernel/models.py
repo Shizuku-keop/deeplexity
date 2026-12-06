@@ -63,6 +63,9 @@ class Evidence:
     publish_date: str | None = None  # 来自检索结果的 date，允许为空
     truncated: bool = False
     error: str | None = None
+    # 检索层算出的相关性，运行时从 Candidate 带过来。不落盘（评价属于那一次检索，
+    # 换一批候选它就不成立了），但生成层要用它给每条 claim 标「所引材料对不对题」。
+    relevance: float = 1.0
 
     @classmethod
     def build(
@@ -110,6 +113,14 @@ class Claim:
     error: str | None = None
     truncated_evidence: bool = False  # 失败原因是证据被截断，不是幻觉
     translated: bool = False          # 失败原因是把外文翻译成中文当 quote，不是编造
+    # 两级相关性，都不参与丢弃，只参与展示。
+    # evidence_relevance：所引材料在检索层算出来的相关性（标题+摘要），
+    #   表示「这篇材料整体对不对题」，同一篇证据下的 claim 共享这个值。
+    # claim_relevance：这条断言自己的文本对问题的词法覆盖。
+    #   只含问题关键词是充分条件，不是必要条件 —— 「6.12 的 XFS 支持」不含
+    #   「值得注意」但确实相关。所以地板设得很低，只在「一个内容词都没有」时标。
+    evidence_relevance: float = 1.0
+    claim_relevance: float = 1.0
 
 
 @dataclass

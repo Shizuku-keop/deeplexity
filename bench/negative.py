@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 sys.path.insert(0, str(ROOT))
 
-from kernel.gens import verify_claim  # noqa: E402
+from kernel.gens import _norm_for_match, verify_claim  # noqa: E402
 from kernel.models import Claim, Evidence  # noqa: E402
 
 SENT_SPLIT = re.compile(r"(?<=[。.!?！？；;])\s*|\n+")
@@ -171,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     tried: Counter[str] = Counter()
     missed: Counter[str] = Counter()
     passed: Counter[str] = Counter()      # 设计边界类的放行数
+    skipped: Counter[str] = Counter()     # 破坏没生效的（归一化后仍是原文子串）
     examples: dict[str, list[tuple[str, str]]] = {k: [] for k in CORRUPTIONS}
 
     for row in base:
@@ -181,9 +182,18 @@ def main(argv: list[str] | None = None) -> int:
         by_id = {eid: Evidence(evidence_id=eid, url="", final_url="", fetched_at="",
                                http_status=200, markdown=bodies.get(eid))
                  for eid in row["evidence_ids"] if bodies.get(eid)}
+        body_join = "\n".join(evs)
+        body_norm = _norm_for_match(body_join)
         for name, fn in CORRUPTIONS.items():
-            bad = fn(row["quote"], "\n".join(evs))
+            bad = fn(row["quote"], body_join)
             if not bad or bad == row["quote"]:
+                continue
+            # 自检：这条「坏样本」归一化之后仍然在原文里 —— 说明破坏没生效，
+            # 它根本不是负样本。实测踩到过：两段原文行在正文里相邻，
+            # 中间只隔一个换行，拼起来去空白后就是原文的连续串。
+            # 算进漏检会冤枉闸门。
+            if _norm_for_match(bad) in body_norm:
+                skipped[name] += 1
                 continue
             tried[name] += 1
             c = verify_claim(Claim(text=row["text"] or "x", evidence_ids=list(by_id),
@@ -214,6 +224,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{name:<12}{t:>6}{m:>6}{rate:>9}")
     print("-" * 68)
     print(f"{'合计':<12}{total_t:>6}{total_m:>6}{total_m / max(total_t, 1):>9.1%}")
+
+    if sum(skipped.values()):
+        print(f"\n破坏没生效、已剔除 {sum(skipped.values())} 条："
+              + " · ".join(f"{k} {v}" for k, v in skipped.items() if v))
+        print("  （归一化之后仍在原文里 —— 不是负样本，算漏检会冤枉闸门）")
 
     if tried:
         print("\n设计边界（闸门按设计会放行，不计入上面的漏检）：")

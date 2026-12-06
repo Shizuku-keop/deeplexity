@@ -566,6 +566,15 @@ def synthesize(
             continue
 
         claim = verify_claim(Claim(text=text, evidence_ids=ids, quote=quote), by_id)
+        # 两级相关性：材料对不对题（检索层给的），断言本身含不含问题的内容词。
+        # 都不参与丢弃 —— 一条概念性推论可能不含「6.12」却确实相关，
+        # 丢掉它会连累引用它的推论。所以只算、只标。
+        from .retrieve import relevance as _rel
+
+        claim.evidence_relevance = max(
+            (by_id[i].relevance for i in ids if i in by_id), default=1.0
+        )
+        claim.claim_relevance = _rel(query, text)
         if not claim.verified:
             # 三类失败要分开计数，否则「幻觉嫌疑」这个验收红线会被污染：
             #   translated  翻译当 quote ── 方法错，不是编造

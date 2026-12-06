@@ -22,6 +22,36 @@ from .store import now_iso
 RETRYABLE = {408, 429, 500, 502, 503, 504}
 MAX_CHARS = 8_000  # 单篇正文上限；截断要记进 Evidence，否则重放对不上
 
+# 反爬占位页 / 前端渲染空壳。这些页面返回 200，正文却是「AI 正在深度思考中」
+# 「请开启 JavaScript」「Just a moment...」—— 它们能通过子串校验，
+# 于是「页面停留在『AI正在深度思考中』的提示状态」会变成一条 verified=true 的事实。
+# 实测出处：搜「高二物理作业本第三题答案」时 zujuan.xkw.com 就是这么进来的。
+#
+# 判定要保守：只在正文**很短**且命中提示语时才算占位，
+# 否则一篇正经文章里引用了一句「请开启 JavaScript」也会被误杀。
+_PLACEHOLDER_HINTS = (
+    "ai正在深度思考", "ai 正在深度思考", "ai正在分析您的需求", "ai 正在分析您的需求",
+    "正在加载中", "请稍候", "页面加载中",
+    "just a moment", "checking your browser", "enable javascript",
+    "please enable javascript", "请开启 javascript", "请启用 javascript",
+    "即可继续访问", "access denied", "attention required",
+    "are you a robot", "verify you are human", "请完成安全验证", "滑动验证",
+    "该内容已被删除", "页面不存在", "404 not found",
+)
+PLACEHOLDER_MAX_CHARS = 1_500
+
+
+def placeholder_reason(markdown: str) -> str | None:
+    """是不是反爬占位页 / 空壳页。返回命中的提示语，正常正文返回 None。"""
+    body = (markdown or "").strip()
+    if len(body) > PLACEHOLDER_MAX_CHARS:
+        return None
+    low = body.lower()
+    for hint in _PLACEHOLDER_HINTS:
+        if hint in low:
+            return hint
+    return None
+
 
 def _post_fetch(url: str, *, timeout: float, session: requests.Session | None) -> requests.Response:
     key = resolve_api_key()
