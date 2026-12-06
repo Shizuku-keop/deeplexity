@@ -142,6 +142,10 @@ class Answer:
     """
 
     query: str
+    # 第一行判定。Perplexity 的语法里答案先行，而此前屏幕第一行是 [1] 某条事实，
+    # 那是检索结果的格式，不是回答的格式。verdict 允许为空（老记录没有），
+    # 空着就不打——不拿第一条事实冒充判定。
+    verdict: str = ""
     claims: list[Claim] = field(default_factory=list)
     inferences: list[Inference] = field(default_factory=list)
     gaps: list[str] = field(default_factory=list)
@@ -157,6 +161,7 @@ class Answer:
     def to_dict(self) -> dict[str, Any]:
         return {
             "query": self.query,
+            "verdict": self.verdict,
             "claims": [asdict(c) for c in self.claims],
             "inferences": [asdict(i) for i in self.inferences],
             "gaps": self.gaps,

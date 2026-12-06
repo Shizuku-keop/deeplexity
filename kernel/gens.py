@@ -67,6 +67,7 @@ SYNTH_SYS = """你是分析器。第一步不是找材料，是读懂问题。
 
 输出严格 JSON：
 {
+  "verdict": "一句话判定：直接回答问题的实质，不超过 60 字。不要写「资料」「根据」这类开头，不要引用编号。如果该说不知道，就写「资料不足以判断」。",
   "claims": [
     {"text": "关于世界的事实断言", "evidence": [资料编号], "quote": "资料里逐字复制的一段原文"}
   ],
@@ -652,11 +653,16 @@ def synthesize(
             rebuilt.append(inf)
         inferences = rebuilt
 
+    verdict = str(obj.get("verdict") or "").strip()
+    # 模型偶尔会把字段写成「判定：xxx」，去掉前缀再展示
+    verdict = re.sub(r"^(判定|结论)[:：]\s*", "", verdict)[:160]
+
     gaps = [str(g).strip() for g in (obj.get("gaps") or []) if str(g).strip()]
     if parse_failed:
         # 显式告诉用户「这次是格式坏了」，而不是伪装成「资料什么都没答」。
         gaps.insert(0, "【系统】模型输出不是合法 JSON，重试一次仍失败——本次结果不可信，请重跑。")
-    return Answer(query=query, claims=claims, inferences=inferences, gaps=gaps,
+    return Answer(query=query, verdict=verdict, claims=claims,
+                  inferences=inferences, gaps=gaps,
                   dropped=dropped, truncated=truncated,
                   dropped_truncated=dropped_truncated,
                   dropped_translated=dropped_translated,

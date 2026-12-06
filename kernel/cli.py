@@ -14,13 +14,16 @@ import json
 import re
 import secrets
 import sys
+import threading
 import time
 from pathlib import Path
 
 from . import __version__
 from .config import DEFAULT_CHAT_MODEL, key_hint
 from .fetch import fetch_many, fetch_one
-from .gens import build_history, rewrite_query, synthesize, _norm_for_match
+from .gens import (build_history, rewrite_query, synthesize,
+                   _MARKUP_NOISE, _norm_for_match)
+from .independence import claim_independent_count, publisher, source_summary
 from .models import Answer, Evidence
 from .retrieve import (build_paths, is_primary_source, merge_and_score,
                        pick_diverse, recall, summarize_scores)
@@ -44,10 +47,10 @@ def cmd_search(args: argparse.Namespace, store: Store) -> int:
     _p(f"多路召回：{len(paths)} 路")
     t0 = time.time()
     cands, diag = recall(paths, count=args.count, workers=args.workers)
-    # 相关性用「改写后的 query」而不是原始短句：
-    # 追问「那他为什么不移除」本身没有内容词，拿它算相关性，所有页面都是 0.20。
-    # 改写器已经把它扩成「GIL 为什么不移除」，那才是真正在检索的东西。
-    rel_q = rw.get("rewritten") or q
+    # search 不走改写（它只出候选），所以直接用原句算相关性。
+    # ask 里那边才用改写后的 query —— 追问「那他为什么不移除」本身没有内容词，
+    # 拿它算相关性所有页面都是 0.20，改写器把它扩成「GIL 为什么不移除」才有内容。
+    rel_q = q
     ranked = merge_and_score(cands, query=rel_q)
     dt = time.time() - t0
 
@@ -288,9 +291,26 @@ def _run_ask(args: argparse.Namespace, store: Store) -> dict:
 
     t = time.time()
     _p(f"[4/4] 结构化生成（{args.model}）")
-    answer = synthesize(q, usable, model=args.model, per_item_chars=args.chars,
-                        thinking=not getattr(args, "fast", False), max_claims=args.max_claims,
-                        history=history)
+    # 阶段心跳，不是流式 token。产物是结构化对象，claim 没通过校验前不该露出来；
+    # 但 20–45 秒的黑屏会让人以为卡死了，所以每 5 秒报一次阶段耗时。
+    stop_beat = threading.Event()
+
+    def _beat() -> None:
+        while not stop_beat.wait(5):
+            _p(f"      生成中 · 已 {int(time.time() - t)}s（抽断言 → 逐条对原文，全过才输出）")
+
+    beat = None
+    if sys.stderr.isatty():
+        beat = threading.Thread(target=_beat, daemon=True)
+        beat.start()
+    try:
+        answer = synthesize(q, usable, model=args.model, per_item_chars=args.chars,
+                            thinking=not getattr(args, "fast", False),
+                            max_claims=args.max_claims, history=history)
+    finally:
+        stop_beat.set()
+        if beat is not None:
+            beat.join(timeout=0.2)
     timings["synthesize"] = round(time.time() - t, 2)
     _p(f"      用时 {timings['synthesize']}s")
     answer.query = q
@@ -347,7 +367,9 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
         print(SELF_INTRO)
         return 0
     _render_answer(r["answer"], r["evidences"], run_id=r["run_id"],
-                   elapsed=r["elapsed"], ranked=r["ranked"])
+                   elapsed=r["elapsed"], ranked=r["ranked"],
+                   median_rel=r["rec"].get("median_relevance"),
+                   weak=r["weak_pool"])
     return 0
 
 
@@ -372,20 +394,68 @@ def _tier_tag(url: str) -> str:
     return f"  [{label}]" if label else ""
 
 
+_SYSTEM_GAP_MARKERS = ("【系统】", "平均相关性只有")
+
+
+def _followups(ans: Answer) -> list[str]:
+    """可以继续追的话头 = gaps 去掉系统提示。这也是 Perplexity chips 的来源。"""
+    return [g for g in ans.gaps if not any(k in g for k in _SYSTEM_GAP_MARKERS)]
+
+
+def _health_lines(evs: list[Evidence], *, median_rel: float | None,
+                  weak: bool) -> list[str]:
+    """证据体检。永远排在最上面 —— 读者第一眼要知道这批材料能不能用。"""
+    if not evs:
+        return ["证据体检  没有任何可用正文"]
+    s = source_summary(evs)
+    bits = [f"{s['n']} 篇", f"{s['n_publishers']} 个独立信源"]
+    if s["same_story_folded"]:
+        bits.append(f"{s['same_story_folded']} 篇同文已折叠")
+    if s["truncated"]:
+        bits.append(f"{s['truncated']} 篇在 8000 字截断")
+    lines = ["证据体检  " + " · ".join(bits)]
+    if median_rel is not None:
+        note = "  ⚠ 只能当线索，不能当结论" if weak else ""
+        lines.append(f"相关性中位数 {median_rel:.2f}{note}")
+    return lines
+
+
+def _cite_index(evs: list[Evidence]) -> dict[str, int]:
+    return {e.evidence_id: n for n, e in enumerate(evs, 1)}
+
+
 def _render_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: float,
-                   ranked: int) -> None:
+                   ranked: int, median_rel: float | None = None,
+                   weak: bool = False) -> None:
     print()
     print(f"问题：{ans.query}")
     print("=" * 72)
 
+    # 第一行是判定，不是 [1] 某条事实。后者是检索结果的格式，不是回答的格式。
+    if ans.verdict:
+        print(f"判定：{ans.verdict}")
+        print()
+    for line in _health_lines(evs, median_rel=median_rel, weak=weak):
+        print(line)
+    print("-" * 72)
+
+    idx = _cite_index(evs)
     if not ans.claims:
         print("（没有一条断言通过证据校验）")
+    single_src = 0
     for i, c in enumerate(ans.claims, 1):
-        print(f"[{i}] {c.text}")
-        for eid in c.evidence_ids:
-            ev = next((e for e in evs if e.evidence_id == eid), None)
-            if ev:
-                print(f"     ↳ {ev.final_url or ev.url}{_tier_tag(ev.url)}")
+        marks = "".join(f"[{idx[eid]}]" for eid in c.evidence_ids if eid in idx)
+        n_src = claim_independent_count(c.evidence_ids, evs)
+        flag = ""
+        if n_src <= 1:
+            single_src += 1
+            # 单篇支撑是这类答案的常态，标满屏等于没标。
+            # 真正该报警的是「引了好几篇，其实是同一家」—— 伪造出来的共识。
+            if len(c.evidence_ids) > 1:
+                flag = "   ⚠多篇同源"
+        else:
+            flag = f"   ⟨{n_src} 个独立源⟩"
+        print(f"[{i}] {c.text}  {marks}{flag}")
 
     if ans.inferences:
         print()
@@ -395,10 +465,20 @@ def _render_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: fl
             print(f"  ~ {inf.text}")
             print(f"     ⇐ 依据 {src}")
 
-    if ans.gaps:
-        print("\n资料未覆盖：")
-        for g in ans.gaps:
-            print(f"  · {g}")
+    follow = _followups(ans)
+    if follow:
+        print("\n可以继续追（在 dp chat 里输 f1、f2 接着问）：")
+        for n, g in enumerate(follow, 1):
+            print(f"  f{n} {g}")
+
+    # 来源只列被引用到的，去掉了「每条事实下面挂一行 URL」的十行重复。
+    if ans.claims:
+        print("\n来源：")
+        cited = {idx[eid] for c in ans.claims for eid in c.evidence_ids if eid in idx}
+        for n in sorted(cited):
+            host = (evs[n - 1].final_url or evs[n - 1].url).split("//", 1)[-1].split("/", 1)[0]
+            host = host[4:] if host.startswith("www.") else host
+            print(f"  [{n}] {host}{_tier_tag(evs[n - 1].url)}")
 
     print("-" * 72)
     extra = f"，{ans.truncated} 条因超出上限被截断" if ans.truncated else ""
@@ -408,10 +488,12 @@ def _render_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: fl
     if getattr(ans, "dropped_translated", 0):
         cut += f"（其中 {ans.dropped_translated} 条是翻译当 quote，非编造）"
     print(f"事实 {len(ans.claims)} 条通过校验，{ans.dropped} 条因挂不上证据被丢弃{cut}{extra}")
+    if ans.claims:
+        print(f"其中 {single_src} 条只有单源支撑（独立信源按出版方去重）")
     if ans.inferences or ans.dropped_inferences:
         print(f"推论 {len(ans.inferences)} 条成立，{ans.dropped_inferences} 条因前提失效被丢弃")
     print(f"候选 {ranked} → 取材 {len(evs)} 篇，总耗时 {elapsed:.1f}s")
-    print(f"journal: {run_id}   （dp verify {run_id} 可重放校验）")
+    print(f"journal: {run_id}   （dp why N 看某条引文前后原文；dp verify {run_id} 重放校验）")
 
 
 # ---------------- verify ----------------
@@ -481,6 +563,98 @@ def cmd_verify(args: argparse.Namespace, store: Store) -> int:
 
 
 
+# ---------------- why（就地展开原文） ----------------
+
+def _find_quote_span(body: str, quote: str) -> tuple[int, int] | None:
+    """在正文里定位 quote，返回原文位置 (start, end)。
+
+    先按原样找；找不到再做归一化匹配并逐字回映射。
+    quote 是通过子串校验的，所以理论上一定找得到 —— 找不到只可能是证据被重新抓过。
+    """
+    q = (quote or "").strip()
+    if not q or not body:
+        return None
+    i = body.find(q)
+    if i >= 0:
+        return i, i + len(q)
+
+    import unicodedata
+
+    chars: list[str] = []
+    pos: list[int] = []
+    for j, ch in enumerate(body):
+        n = unicodedata.normalize("NFKC", ch)
+        for x in n:
+            if x.isspace() or x in _MARKUP_NOISE:
+                continue
+            chars.append(x)
+            pos.append(j)
+    norm_body = "".join(chars)
+    norm_quote = _norm_for_match(q)
+    p = norm_body.find(norm_quote)
+    if p < 0:
+        return None
+    return pos[p], pos[min(p + len(norm_quote) - 1, len(pos) - 1)] + 1
+
+
+def cmd_why(args: argparse.Namespace, store: Store) -> int:
+    """展开某条事实的引文，给出它在原文里的前后各 N 字。
+
+    这是超过普通 AI 搜索的关键一步：quote 一定逐字对得上，读者真正要核的是
+    「对上之后，原文是在说这个事吗」。只给 quote 等于让读者替你做这个判断。
+    """
+    if args.run_id:
+        rec = store.find_journal(args.run_id)
+    else:
+        recs = store.journal(limit=1)
+        rec = recs[-1] if recs else None
+    if not rec:
+        print("找不到 journal 记录" + (f"：{args.run_id}" if args.run_id else "——先跑一次 dp ask"))
+        return 2
+
+    claims = ((rec.get("answer") or {}).get("claims") or [])
+    if not claims:
+        print(f"{rec.get('run_id')} 没有任何通过校验的事实")
+        return 1
+    n = args.n
+    if not (1 <= n <= len(claims)):
+        print(f"只有 1–{len(claims)} 条事实")
+        return 2
+
+    c = claims[n - 1]
+    print(f"{rec.get('run_id')}  #{n}")
+    print(f"问题：{rec.get('query', '')}")
+    print("=" * 72)
+    print(f"[{n}] {c.get('text', '')}")
+    print(f"引文：{c.get('quote', '')}")
+    print()
+
+    ctx = max(50, args.context)
+    for eid in (c.get("evidence_ids") or []):
+        ev = store.get_evidence(eid)
+        if ev is None:
+            print(f"  证据 {eid[:10]}… 不在库里")
+            continue
+        body = ev.markdown or ""
+        span = _find_quote_span(body, c.get("quote", ""))
+        print(f"  来源  {ev.final_url or ev.url}{_tier_tag(ev.url)}")
+        print(f"  抓取  {ev.fetched_at}   全文 {len(body)} 字"
+              + ("（抓取时被截断）" if ev.truncated else ""))
+        if span is None:
+            print("  ⚠ 原文里定位不到这句引文（证据可能已更新，或 quote 只存在于旧版）")
+            print()
+            continue
+        a, b = span
+        before = body[max(0, a - ctx):a].replace("\n", " ").strip()
+        after = body[b:b + ctx].replace("\n", " ").strip()
+        hit = body[a:b].replace("\n", " ")
+        if sys.stdout.isatty():
+            hit = f"\033[7m{hit}\033[0m"      # 反显：任何主题下都看得见
+        print(f"  位置  第 {a + 1}–{b} 字")
+        print(f"  …{before} {hit} {after}…")
+        print()
+
+
 # ---------------- chat（交互式对话框） ----------------
 
 def _c(text: str, code: str) -> str:
@@ -491,13 +665,27 @@ def _c(text: str, code: str) -> str:
 
 
 def _print_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: float,
-                  weak: bool) -> None:
+                  weak: bool, median_rel: float | None = None) -> None:
     """chat 里的紧凑排版。比 _render_answer 短，重点是把编号留出来可展开。"""
+    if ans.verdict:
+        print(_c(f"  判定  {ans.verdict}", "1"))
+    for line in _health_lines(evs, median_rel=median_rel, weak=weak):
+        print(_c("  " + line, "90"))
+    print()
+
+    idx = _cite_index(evs)
     if not ans.claims:
-        print(_c("（没有一条事实通过校验）", "33"))
+        print(_c("  （没有一条事实通过校验）", "33"))
     for i, c in enumerate(ans.claims, 1):
         n = _c(f"[{i}]", "36")
-        print(f"  {n} {c.text}")
+        marks = "".join(f"[{idx[eid]}]" for eid in c.evidence_ids if eid in idx)
+        n_src = claim_independent_count(c.evidence_ids, evs)
+        flag = ""
+        if n_src > 1:
+            flag = _c(f"  ⟨{n_src} 源⟩", "90")
+        elif len(c.evidence_ids) > 1:
+            flag = _c("  ⚠多篇同源", "33")
+        print(f"  {n} {c.text}  {_c(marks, '36')}{flag}")
 
     if ans.inferences:
         print("\n" + _c("  推论（由上面的事实推出，不是原文逐字写的）", "90"))
@@ -506,10 +694,11 @@ def _print_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: flo
             print(f"   {_c('~', '33')} {inf.text}")
             print(f"     {_c('⇐ 依据 ' + src, '90')}")
 
-    if ans.gaps:
-        print("\n" + _c("  资料未覆盖", "31"))
-        for g in ans.gaps:
-            print(f"   {_c('?', '31')} {g}")
+    follow = _followups(ans)
+    if follow:
+        print("\n" + _c("  可以继续追（输 f1、f2 直接问下一轮）", "36"))
+        for n, g in enumerate(follow, 1):
+            print(f"   {_c('f' + str(n), '36')} {g}")
 
     bad = ans.dropped + ans.dropped_inferences
     stat = (f"事实 {len(ans.claims)} · 推论 {len(ans.inferences)} · "
@@ -517,7 +706,7 @@ def _print_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: flo
     if bad:
         stat += f" · 丢弃 {bad}"
     print(_c(f"  ── {stat}", "90"))
-    print(_c(f"  {run_id}  输入编号看原文，/cmd 看命令", "90"))
+    print(_c(f"  {run_id}  输入编号看原文引证  f1 追问  /help 命令", "90"))
 
 
 def _show_evidence(ans: Answer, evs: list[Evidence], which: str) -> None:
@@ -552,23 +741,26 @@ def _show_evidence(ans: Answer, evs: list[Evidence], which: str) -> None:
             if not ev:
                 continue
             print(f"      {ev.final_url or ev.url}{_tier_tag(ev.url)}")
-            # 把 quote 在正文里的位置前后各取一点，给出上下文
-            body = ev.markdown or ""
-            q = c.quote or ""
-            pos = body.find(q) if q else -1
-            if pos >= 0 and q:
-                a = max(0, pos - 60)
-                b = min(len(body), pos + len(q) + 60)
-                frag = body[a:b].replace("\n", " ").strip()
-                print(_c(f"      …{frag}…", "90"))
-            elif q:
-                print(_c(f"      原文：{q[:160]}", "90"))
+            # 引文本身一定对得上，读者要核的是「对上之后，原文在说这个事吗」。
+            # 所以给前后各 200 字，并把命中段反显出来。
+            span = _find_quote_span(ev.markdown or "", c.quote or "")
+            if span:
+                a, b = span
+                body = ev.markdown or ""
+                ctx = 200
+                before = body[max(0, a - ctx):a].replace("\n", " ").strip()
+                hit = body[a:b].replace("\n", " ")
+                after = body[b:b + ctx].replace("\n", " ").strip()
+                print(f"      …{before} " + _c(hit, "7") + f" {after}…")
+            elif c.quote:
+                print(_c(f"      ⚠ 原文里定位不到这句：{c.quote[:160]}", "33"))
 
 
 CHAT_HELP = """命令：
   <问题>      直接问，自动带上本会话的上下文
-  1 2 3       展开第 N 条事实的原文
+  1 2 3       展开第 N 条事实的引文（前后原文一起给）
   a           展开全部
+  f1 f2       追问「可以继续追」里的第 N 条
   /new        开一个新会话（清空上下文）
   /thread     看本会话到现在的全部轮次
   /whoami     本会话的 thread id
@@ -633,8 +825,26 @@ def cmd_chat(args: argparse.Namespace, store: Store) -> int:
             print(_c(f"  未知命令 {line}，输入 /help", "33"))
             continue
 
+        # 追问 chips：f1 指「可以继续追」的第 1 条。
+        # 不用裸数字，因为裸数字已经被「展开引文」占了 —— 那个动作是
+        # 3 秒内确认一条 fact 的核心路径，不能被追问抢走。
+        m = re.fullmatch(r"[fF]\s*(\d+)", line)
+        if m:
+            if last and last_kind == "answer":
+                follow = _followups(last["answer"])
+                k = int(m.group(1))
+                if 1 <= k <= len(follow):
+                    line = follow[k - 1]
+                    print(_c(f"  ↪ {line}", "90"))
+                else:
+                    print(_c(f"  只有 f1–f{len(follow)}", "33"))
+                    continue
+            else:
+                print(_c("  上一轮还没有「可以继续追」的条目", "33"))
+                continue
+
         # 展开引文：纯数字或 a，且上一轮有结果时才当命令理解
-        if line.isdigit() or line.lower() in ("a", "all", "o"):
+        elif line.isdigit() or line.lower() in ("a", "all", "o"):
             if last:
                 _show_evidence(last["answer"], last["evidences"], line)
                 continue
@@ -693,7 +903,8 @@ def cmd_chat(args: argparse.Namespace, store: Store) -> int:
 
         print()
         _print_answer(r["answer"], r["evidences"],
-                      run_id=r["run_id"], elapsed=r["elapsed"], weak=r["weak_pool"])
+                      run_id=r["run_id"], elapsed=r["elapsed"], weak=r["weak_pool"],
+                      median_rel=r["rec"].get("median_relevance"))
         print()
         last = r
         last_kind = "answer"
@@ -869,6 +1080,13 @@ def build_parser() -> argparse.ArgumentParser:
     v = sub.add_parser("verify", help="重放校验某次问答的证据链")
     v.add_argument("run_id")
     v.set_defaults(func=cmd_verify)
+
+    w = sub.add_parser("why", help="看某条事实的引文在原文里的前后文")
+    w.add_argument("n", type=int, help="事实编号（从 1 开始）")
+    w.add_argument("--run", dest="run_id", default=None, help="默认最近一次问答")
+    w.add_argument("--context", type=int, default=300,
+                   help="引文前后各取多少字（默认 300）")
+    w.set_defaults(func=cmd_why)
 
     ch = sub.add_parser("chat", help="交互式对话框（连续追问）")
     ch.add_argument("query", nargs="*", help="可选：直接问第一句，然后进入对话")
