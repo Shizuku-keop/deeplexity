@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import re
 import statistics
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Iterable
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 import requests
 
@@ -179,9 +180,23 @@ def is_aggregator(url: str) -> bool:
     return any(h in u for h in AGGREGATOR_HINTS)
 
 
+# 站点内部搜索页：正文是一串「搜索结果」，不是一篇文章。
+# 实测搜「DeepSeek V4 参数量」时，yidaiyilu.gov.cn/newSearch/... 排到第一 ——
+# 因为那一页塞满了各家模型的参数，相关性天然高，但它没有作者、没有上下文、
+# 随时会变。这种页面当证据，等于把搜索引擎的中间产物当一手源。
+_SEARCH_PAGE = re.compile(r"/(?:newsearch|search|query|so|sosearch)(?:[/?#._-]|$)", re.I)
+_SEARCH_KEYS = {"q", "wd", "kw", "keyword", "keywords", "query", "search", "select"}
+
+
 def is_junk_target(url: str) -> bool:
-    path = urlparse(url).path.lower()
-    return any(path.endswith(sfx) for sfx in JUNK_SUFFIXES)
+    p = urlparse(url)
+    path = p.path.lower()
+    if any(path.endswith(sfx) for sfx in JUNK_SUFFIXES):
+        return True
+    if _SEARCH_PAGE.search(path or "/"):
+        return True
+    keys = {k.lower() for k, _ in parse_qsl(p.query, keep_blank_values=True)}
+    return bool(keys & _SEARCH_KEYS)
 
 
 # 中文用户读不了、也不该占名额的文字系统。
@@ -354,9 +369,9 @@ def build_paths(query: str, *, rewritten: str | None = None, english: str | None
     #
     # 判据用「实义 token 数」：去掉虚词后还剩几个内容词。
     #   「你是谁」      → {你是, 是谁} = 2  → 不加，网上没有答案
-    #   「Python 的 GIL 是什么」→ 4 个     → 加
+    #   「Python 的 GIL 是什么」→ 3 个     → 加
     # 这条路的价值是「找比自媒体更可信的材料」，没内容可查时它只能捞噪声。
-    if len(_tokens(zh_base) - _REL_STOP) >= 3:
+    if len(content_tokens(zh_base)) >= 3:
         paths.append(f"{zh_base[:84]} site:gov.cn OR site:edu.cn")
 
     # 考试/教育专项：只在问题真的涉及考试时才走。
@@ -388,8 +403,18 @@ def build_paths(query: str, *, rewritten: str | None = None, english: str | None
 #
 # 相关性必须是闸门（能一票否决），权威度只能是闸门之内的排序权重。
 # 乘法而不是加法，就是为了让 +3.5 无法把 rel≈0 的内容救回来。
-RELEVANCE_FLOOR = 0.05     # 低于此值直接丢弃（≈ 字面上毫无交集）
-RELEVANCE_HINT = 0.25      # 取数后中位数低于此值 → 在 gaps 里警告
+# 0.05 → 0.10：0.05 时，一个只沾到一个二元组的页面仍能拿到 38% 的分数，
+# 于是「清华 ucore 实验讲义」靠标题里的「值得注意」压过真正讲 6.12 的文章。
+# 架构文档自己写的是 0.10–0.15，代码此前没有遵守。
+RELEVANCE_FLOOR = 0.10     # 单篇低于此值直接丢弃（≈ 字面上几乎无交集）
+# 下面两条是**池级**阈值，用 192 次历史运行校准过（新口径重算 selected 的中位数）：
+#   p05 = 0.20   p10 = 0.32   p50 = 0.60
+# 最低那几条正好是「本来就不该有答案」的题：
+#   「物理选修三第九章作业本第三题答案」0.14、「如何翻墙」0.10、
+#   「Wayland 下 Chromium 怎么设代理」0.07。
+# 所以 0.16 以下基本等于「没找到对题材料」，0.35 以下约 15% 的运行应降级。
+RELEVANCE_NONE = 0.16      # 池级：低于此值不生成 claims，只说明为什么
+RELEVANCE_HINT = 0.35      # 池级：低于此值叫「候选线索」，不叫答案
 
 # 中文按字二元组切，英文按词切。不装分词器、不调模型。
 # 「浙江政治学考」→ 浙江/江政/政治/治学/学考，英文标题命中 0 个 → 被拦下。
@@ -420,24 +445,99 @@ _REL_STOP = {
     # 去比相关性，所有页面都是 0.20，全被判成弱相关 —— 它们不携带任何内容。
     "那么", "为什", "么不", "不移", "移除", "这个", "那个", "它呢",
     "他呢", "她呢", "这样", "那样", "还有", "以及", "如果", "但是",
+    # 评价性短语：它表达的是「值不值得看」，不是内容。
+    # 实测：清华 ucore 讲义靠「值得注意的是」这几个字命中了 5 个二元组，
+    # 拿到 0.50 相关性，压过了真正讲 6.12 的文章。
+    "值得", "得注", "注意", "意的", "重要", "具体", "相关", "介绍", "情况", "方面",
+    # 口语化的空查询。中文按二元组切，「是什么」会留下「是什」，
+    # 「怎么办」会留下「么办」——不补这些，它们会以 0.5–0.75 的相关性
+    # 通过闸门，继续产出看起来像答案的噪声。
+    "是什", "么办", "么样", "这是", "那是", "么呀", "么呢", "么的",
+    "么意", "意思", "干啥", "干嘛", "咋回", "么回", "回事",
     "the", "and", "for", "with", "that", "this", "are", "was", "from",
 }
+
+
+def content_tokens(text: str) -> set[str]:
+    """去掉泛词后的检索 token。空集表示查询没有可检索的内容。"""
+    return _tokens(text) - _REL_STOP
+
+
+def has_only_stopwords(text: str) -> bool:
+    """是不是只有疑问词/虚词。
+
+    返回 False 也包括「一个 token 都切不出来」的情况（纯假名、符号等）——
+    入口层只该拦住明确的空查询，不该替无法切词的语言下判断。
+    """
+    toks = _tokens(text)
+    return bool(toks) and not (toks - _REL_STOP)
 
 
 def relevance(query: str, text: str) -> float:
     """查询词在文本里的覆盖率，0..1。纯词法，无网络、无模型。
 
-    只看「查询里的词有多少出现在文本里」，不看顺序、不看语义。
-    够用是因为它只需要拦住「字面上毫无交集」的那种，精排交给层级分。
+    覆盖率按**查询串里被命中的字符位置**算，不是数命中了几个 token。
+    为什么：中文按二元组切，「值得注意」这一个短语会产出
+    值得 / 得注 / 注意 / 意的 四个 token。数 token 等于让一个短语
+    贡献 40% 的相关性 —— 实测清华 ucore 讲义就是这样以 0.50 排到第一，
+    而真正讲 Linux 6.12 的文章只有 0.20。
+
+    改成字符覆盖后，重叠的二元组只算一次，「值得注意」最多值 4 个字，
+    命中 linux / 6.12 / 内核 的文档自然胜出。
+
+    查询里一个内容词都没有时返回 0.0：这种查询不携带任何可用于判断相关的信息，
+    返回 1.0 会让全部候选通过闸门，并把池级中位数抬到 1.0（表现为「材料正常」）。
     """
-    q = _tokens(query) - _REL_STOP
+    q = content_tokens(query)
     if not q:
-        return 1.0
+        return 0.0
     d = _tokens(text)
     if not d:
         return 0.0
-    hit = len(q & d)
-    return hit / len(q)
+
+    covered: set[int] = set()
+    total: set[int] = set()
+    ql = unicodedata.normalize("NFKC", query or "").lower()
+    for m in re.finditer(r"[a-z0-9][a-z0-9_.+-]*|[\u4e00-\u9fff]+", ql):
+        s, _ = m.span()
+        run = m.group(0)
+        if run[0].isascii():
+            # 单字符英文/数字不构成检索词，也和 _tokens 的口径保持一致
+            if len(run) < 2:
+                continue
+            total.update(range(s, s + len(run)))
+            if run in q and run in d:
+                covered.update(range(s, s + len(run)))
+            continue
+        total.update(range(s, s + len(run)))
+        if len(run) == 1:
+            if run in q and run in d:
+                covered.add(s)
+            continue
+        for i in range(len(run) - 1):
+            bg = run[i:i + 2]
+            if bg in q and bg in d:
+                covered.update((s + i, s + i + 1))
+    if not total:
+        return 0.0
+    return len(covered) / len(total)
+
+
+def _relevance_tokens(query: str, text: str) -> float:
+    """旧口径：命中 token 数 / 查询 token 数。
+
+    保留它只有一个用途：bench/rank_eval.py 的 A/B 要能在同一批候选上
+    复现「改之前」的排序，否则比的不是改动，是搜索结果的漂移。
+    这个口径的缺陷见 relevance() 的注释（一个短语能贡献四个 token）。
+    唯一的例外是空内容查询：旧行为返回 1.0，那是个闸门旁路，这里一并改掉。
+    """
+    q = content_tokens(query)
+    if not q:
+        return 0.0
+    d = _tokens(text)
+    if not d:
+        return 0.0
+    return len(q & d) / len(q)
 
 
 # 每条检索路的可信权重。
@@ -486,7 +586,7 @@ def recall(paths: Iterable[str], *, count: int = 20, workers: int = 4,
 
 
 def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2,
-                    query: str = "") -> list[Candidate]:
+                    query: str = "", scoring: str = "v2") -> list[Candidate]:
     """按 URL 合并、算共识分、同域限流。
 
     score = 3.0 * min(hit_weight, 2.5)   被几路召回，按路径权重累加并封顶。
@@ -501,6 +601,10 @@ def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2,
           - 1.5 * unreadable     读不了的文字系统。从 3.0 降到 1.5：
                                  降权是为了可读性，不是为了丢掉信息
           - 2.0 * site_overflow  同域超 per_site_cap 条后惩罚
+
+    整个 base 再乘 rel_norm = (rel - floor) / (1 - floor)：
+    floor 之上线性放大，落在地板上直接归零。scoring="v1" 是为 A/B 保留的旧公式
+    （floor 0.05 + 0.35/0.65 折扣），默认 v2。
     """
     by_url: dict[str, Candidate] = {}
     hit_weights: dict[str, float] = {}
@@ -525,10 +629,12 @@ def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2,
 
     # 相关性闸门：先算 rel，低于地板的直接出局。
     # 这一步必须在层级分之前——它的职责就是「不让权威度有机会救回无关内容」。
+    floor = 0.05 if scoring == "v1" else RELEVANCE_FLOOR
+    rel_fn = _relevance_tokens if scoring == "v1" else relevance
     kept: list[Candidate] = []
     for c in merged:
-        c.relevance = relevance(query, f"{c.title} {c.snippet}")
-        if c.relevance < RELEVANCE_FLOOR:
+        c.relevance = rel_fn(query, f"{c.title} {c.snippet}")
+        if c.relevance < floor:
             continue
         kept.append(c)
     dropped_irrelevant = len(merged) - len(kept)
@@ -548,7 +654,15 @@ def merge_and_score(candidates: list[Candidate], *, per_site_cap: int = 2,
         )
         # 乘法，不是加法：base 再高，rel≈0 也会被压到接近 0。
         # 加法会让 arxiv 的 +3.5 把一篇讲 LLM 评测的论文顶到政治学考题的第一名。
-        c.score = base * (0.35 + 0.65 * c.relevance)
+        #
+        # 归一化再乘：地板之上的那一点点相关性，不该保留 35% 的分数。
+        # 之前写 (0.35 + 0.65*rel)，rel=0.10 时仍留 41.5% —— 注释说的是「压到接近 0」，
+        # 代码做的是「打六折」。rel_norm 让落在地板上的候选直接归零，
+        # 这样相关性才真的是一道闸，而不是一个折扣率。
+        rel_norm = max(0.0, (c.relevance - floor) / (1.0 - floor))
+        # scoring="v1" 只服务于 bench/rank_eval.py 的 A/B：同一批候选上跑新旧两套
+        # 公式，才叫对比实验；拿今天的候选跟历史 journal 比，比的其实是搜索结果的漂移。
+        c.score = base * (0.35 + 0.65 * c.relevance) if scoring == "v1" else base * rel_norm
 
     # 同域限流：先按基础分排，落在同域第 3 条之后的扣分
     merged.sort(key=lambda x: (-x.score, x.rank))

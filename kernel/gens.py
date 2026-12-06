@@ -23,6 +23,11 @@ from .models import Answer, Claim, Evidence, Inference
 
 MAX_EVIDENCE_CHARS = 2_500  # 单条喂模型的正文上限，控住上下文预算
 MIN_QUOTE_CHARS = 8
+# 去掉 `` | * 【】 等标记符号后，至少还要剩这么多实义字符。
+# 只看原始长度会让「8 个竖线」「7 个星号 + 1 个字母」这类 quote 通过：
+# 归一化后为空串或单字符，而空串匹配恒真。6 是为了不误杀
+# `上下文长度 | 1M` 这种合法的短表格引文（去标记后 7 字）。
+MIN_QUOTE_CONTENT_CHARS = 6
 TRUNCATION_TAIL_MIN = 24  # quote 比这短就不必考虑截断误判
 
 REWRITE_SYS = """你是检索查询改写器。把用户问题改写成一条语义独立、实体完整的搜索式。
@@ -67,6 +72,7 @@ SYNTH_SYS = """你是分析器。第一步不是找材料，是读懂问题。
 
 输出严格 JSON：
 {
+  "verdict": "一句话判定：直接回答问题的实质，不超过 60 字。不要写「资料」「根据」这类开头，不要引用编号。如果该说不知道，就写「资料不足以判断」。",
   "claims": [
     {"text": "关于世界的事实断言", "evidence": [资料编号], "quote": "资料里逐字复制的一段原文"}
   ],
@@ -301,7 +307,7 @@ _MARKUP_NOISE = set("`\"'“”‘’*_#>~|\\[]【】`")
 
 
 def _norm_space(s: str) -> str:
-    """保留全部内容、只去空白的严格归一。用于对外展示与 verify 命令。"""
+    """只去空白，用于最短引文长度的第一道判断。"""
     return re.sub(r"\s+", "", s)
 
 
@@ -318,6 +324,18 @@ def _norm_for_match(s: str) -> str:
     return "".join(ch for ch in s if ch not in _MARKUP_NOISE)
 
 
+def quote_matches(quote: str, markdown: str) -> bool:
+    """统一口径：原始长度够，去标记后仍有实义内容，且是正文子串。
+
+    只数原始字符会让「纯标记符号 + 一两个字符」这类文本通过：归一化后是空串
+    或单个字符，而空串匹配恒真。所以长度要看两层：原始 8 字，去标记后 6 字。
+    """
+    if len(_norm_space(quote)) < MIN_QUOTE_CHARS:
+        return False
+    nq = _norm_for_match(quote)
+    return len(nq) >= MIN_QUOTE_CONTENT_CHARS and nq in _norm_for_match(markdown)
+
+
 def verify_claim(claim: Claim, evidence_by_id: dict[str, Evidence]) -> Claim:
     """quote 必须是某条证据正文的子串。这是整套设计里最便宜的一道闸。"""
     q = (claim.quote or "").strip()
@@ -331,6 +349,10 @@ def verify_claim(claim: Claim, evidence_by_id: dict[str, Evidence]) -> Claim:
         return claim
 
     nq = _norm_for_match(q)
+    if len(nq) < MIN_QUOTE_CONTENT_CHARS:
+        claim.verified = False
+        claim.error = "quote 去掉标记符号后过短，不构成证据"
+        return claim
     for eid in claim.evidence_ids:
         ev = evidence_by_id.get(eid)
         if ev is None:
@@ -565,6 +587,15 @@ def synthesize(
             continue
 
         claim = verify_claim(Claim(text=text, evidence_ids=ids, quote=quote), by_id)
+        # 两级相关性：材料对不对题（检索层给的），断言本身含不含问题的内容词。
+        # 都不参与丢弃 —— 一条概念性推论可能不含「6.12」却确实相关，
+        # 丢掉它会连累引用它的推论。所以只算、只标。
+        from .retrieve import relevance as _rel
+
+        claim.evidence_relevance = max(
+            (by_id[i].relevance for i in ids if i in by_id), default=1.0
+        )
+        claim.claim_relevance = _rel(query, text)
         if not claim.verified:
             # 三类失败要分开计数，否则「幻觉嫌疑」这个验收红线会被污染：
             #   translated  翻译当 quote ── 方法错，不是编造
@@ -652,11 +683,16 @@ def synthesize(
             rebuilt.append(inf)
         inferences = rebuilt
 
+    verdict = str(obj.get("verdict") or "").strip()
+    # 模型偶尔会把字段写成「判定：xxx」，去掉前缀再展示
+    verdict = re.sub(r"^(判定|结论)[:：]\s*", "", verdict)[:160]
+
     gaps = [str(g).strip() for g in (obj.get("gaps") or []) if str(g).strip()]
     if parse_failed:
         # 显式告诉用户「这次是格式坏了」，而不是伪装成「资料什么都没答」。
         gaps.insert(0, "【系统】模型输出不是合法 JSON，重试一次仍失败——本次结果不可信，请重跑。")
-    return Answer(query=query, claims=claims, inferences=inferences, gaps=gaps,
+    return Answer(query=query, verdict=verdict, claims=claims,
+                  inferences=inferences, gaps=gaps,
                   dropped=dropped, truncated=truncated,
                   dropped_truncated=dropped_truncated,
                   dropped_translated=dropped_translated,
