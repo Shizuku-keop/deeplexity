@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import sys
 import time
@@ -43,7 +44,11 @@ def cmd_search(args: argparse.Namespace, store: Store) -> int:
     _p(f"多路召回：{len(paths)} 路")
     t0 = time.time()
     cands, diag = recall(paths, count=args.count, workers=args.workers)
-    ranked = merge_and_score(cands, query=q)
+    # 相关性用「改写后的 query」而不是原始短句：
+    # 追问「那他为什么不移除」本身没有内容词，拿它算相关性，所有页面都是 0.20。
+    # 改写器已经把它扩成「GIL 为什么不移除」，那才是真正在检索的东西。
+    rel_q = rw.get("rewritten") or q
+    ranked = merge_and_score(cands, query=rel_q)
     dt = time.time() - t0
 
     for d in diag:
@@ -99,10 +104,74 @@ def cmd_fetch(args: argparse.Namespace, store: Store) -> int:
 
 # ---------------- ask ----------------
 
-def cmd_ask(args: argparse.Namespace, store: Store) -> int:
+# ═══ 自我指涉 ═══
+# 「你是谁」「你能做什么」这类问题的答案不在任何网页里 —— 它在程序自己身上。
+# 之前不识别，就老老实实去搜，结果捞回四本书三首歌（都叫《你是谁》），
+# 还花了 40 秒。这类问题必须走自述，不走检索。
+#
+# 这不是「耍小聪明跳过检索」，而是承认一个事实：
+# 检索层能回答的是「世界上有什么」，回答不了「我是谁」。
+_SELF_REF_PATTERNS = (
+    "你是谁", "你叫什么", "你是什么", "你是啥", "你叫啥",
+    "你能做什么", "你可以做什么", "你会什么", "你能干什么",
+    "你有什么功能", "你有啥功能", "你能帮我什么", "你能干什么",
+    "你怎么用", "怎么用你", "如何使用你", "怎么使用你",
+    "你怎么工作", "你如何工作", "你的原理", "你基于什么",
+    "你是谁开发", "谁做的你", "谁开发了你", "你是哪个模型",
+    "你是什么模型", "介绍一下你自己", "介绍下你自己",
+)
+
+SELF_INTRO = """我是 deeplexity —— 一个能倒查原文的检索内核，不是聊天助手。
+
+它做一件事：把答案拆成事实和推论，每条事实挂一份已存证的原文，
+每一句都能用 dp verify 逐条重放。资料不够就说不知道，不编。
+
+工作流程：
+  改写问题 → 多路检索 → 抓正文按 sha256 存证 → 结构化生成 → 逐字校验
+
+能给的结果：
+  [n]  事实。quote 必须逐字对得上原文，对不上就丢弃
+  ~    推论。标明由哪几条事实推出；前提失效时连带作废
+  ?    资料未覆盖，但回答这个问题需要的那些信息
+  1 2  在 chat 里敲编号，展开那条事实的原文和 URL
+
+为什么刚才那个问题答不了 —— 顺便说一下，因为它很典型：
+  「你是谁」在检索层看来是一个待检索的字符串。而网上叫《你是谁》的东西
+  有四本小说、三首抗疫歌曲、一个网络人格测试、一首诗。它会把它们全列出来，
+  然后诚实地告诉你「无法判断你指的是哪一个」。
+
+  它没有身份感，这不是 bug，是这个东西的定义：
+  它保证的是「说的每句话都能回到原文」，不是「我是个有主张的助手」。
+
+常用命令：
+  dp chat          交互式追问（自动带上下文，输入编号看原文）
+  dp ask "问题"     单次问答
+  dp ask -c "追问"  接上一次继续问
+  dp verify <id>   把某一轮逐条重放校验
+  dp log / thread  看历史
+"""
+
+
+def _is_self_ref(q: str) -> bool:
+    t = re.sub(r"[\s，。？！、,.?!~…\-—]+", "", q)
+    if len(t) > 18:          # 太长的多半是真问题，不是自述请求
+        return False
+    return any(p in t for p in _SELF_REF_PATTERNS)
+
+
+def _run_ask(args: argparse.Namespace, store: Store) -> dict:
+    """跑一轮问答，返回结果。cmd_ask 与 cmd_chat 共用这一条链路。
+
+    这里不打印答案正文（进度只走 stderr），
+    因为 chat 需要自己控制排版，而 ask 用 _render_answer 一次性输出。
+    """
     run_id = _rid()
     t0 = time.time()
     q = args.query
+
+    # 自我指涉：不检索，直接自述。见 _is_self_ref 上的注释。
+    if _is_self_ref(q):
+        return {"self_ref": True, "run_id": run_id}
 
     timings: dict[str, float] = {}
 
@@ -141,7 +210,11 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
         code_intent=rw["code_intent"] or args.code,
     )
     cands, diag = recall(paths, count=args.count, workers=args.workers)
-    ranked = merge_and_score(cands, query=q)
+    # 相关性用「改写后的 query」而不是原始短句：
+    # 追问「那他为什么不移除」本身没有内容词，拿它算相关性，所有页面都是 0.20。
+    # 改写器已经把它扩成「GIL 为什么不移除」，那才是真正在检索的东西。
+    rel_q = rw.get("rewritten") or q
+    ranked = merge_and_score(cands, query=rel_q)
     timings["recall"] = round(time.time() - t, 2)
     for d in diag:
         err = f"  ✗ {d['error']}" if d["error"] else ""
@@ -151,7 +224,7 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
     selected = ranked[: args.pick] if args.flat_pick else pick_diverse(ranked, args.pick)
     if not selected:
         _p("      没有任何候选，终止")
-        return 2
+        return None
 
     t = time.time()
     _p(f"[3/4] 抓取正文 {len(selected)} 篇")
@@ -171,7 +244,7 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
     usable = [e for e in evidences if e.http_status == 200 and len(e.markdown) > 80]
     if not usable:
         _p("      没有可用正文，终止")
-        return 2
+        return None
 
     # ── 取数后：整体相关性够不够？ ──
     # 相关性闸门只拦「单篇明显不对题」。但如果 6 篇全是勉强沾边的，
@@ -179,7 +252,7 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
     # 这里做一次整体检查，不够就在 gaps 顶部说实话。
     from .retrieve import RELEVANCE_HINT, relevance as _rel
     rel_by_url = {c.url: getattr(c, "relevance", 0.0) for c in selected}
-    rels = sorted(rel_by_url.get(u, _rel(q, u)) for u in (e.url for e in usable))
+    rels = sorted(rel_by_url.get(u, _rel(rel_q, u)) for u in (e.url for e in usable))
     med_rel = rels[len(rels) // 2] if rels else 0.0
     timings["median_relevance"] = round(med_rel, 3)
     weak_pool = med_rel < RELEVANCE_HINT
@@ -224,8 +297,27 @@ def cmd_ask(args: argparse.Namespace, store: Store) -> int:
         "model": args.model,
     }
     store.append_journal(rec)
+    return {
+        "rec": rec,
+        "answer": answer,
+        "evidences": usable,
+        "ranked": len(ranked),
+        "run_id": run_id,
+        "elapsed": elapsed,
+        "weak_pool": weak_pool,
+    }
 
-    _render_answer(answer, usable, run_id=run_id, elapsed=elapsed, ranked=len(ranked))
+
+def cmd_ask(args: argparse.Namespace, store: Store) -> int:
+    r = _run_ask(args, store)
+    if r is None:
+        return 2
+    if r.get("self_ref"):
+        print()
+        print(SELF_INTRO)
+        return 0
+    _render_answer(r["answer"], r["evidences"], run_id=r["run_id"],
+                   elapsed=r["elapsed"], ranked=r["ranked"])
     return 0
 
 
@@ -352,6 +444,232 @@ def cmd_verify(args: argparse.Namespace, store: Store) -> int:
         bad += dead_inf
 
     return 0 if bad == 0 else 1
+
+
+
+# ---------------- chat（交互式对话框） ----------------
+
+def _c(text: str, code: str) -> str:
+    """只在真正的终端里上色，管道输出保持干净。"""
+    if not sys.stdout.isatty():
+        return text
+    return f"\033[{code}m{text}\033[0m"
+
+
+def _print_answer(ans: Answer, evs: list[Evidence], *, run_id: str, elapsed: float,
+                  weak: bool) -> None:
+    """chat 里的紧凑排版。比 _render_answer 短，重点是把编号留出来可展开。"""
+    if not ans.claims:
+        print(_c("（没有一条事实通过校验）", "33"))
+    for i, c in enumerate(ans.claims, 1):
+        n = _c(f"[{i}]", "36")
+        print(f"  {n} {c.text}")
+
+    if ans.inferences:
+        print("\n" + _c("  推论（由上面的事实推出，不是原文逐字写的）", "90"))
+        for inf in ans.inferences:
+            src = "".join(f"[{i}]" for i in inf.from_claims)
+            print(f"   {_c('~', '33')} {inf.text}")
+            print(f"     {_c('⇐ 依据 ' + src, '90')}")
+
+    if ans.gaps:
+        print("\n" + _c("  资料未覆盖", "31"))
+        for g in ans.gaps:
+            print(f"   {_c('?', '31')} {g}")
+
+    bad = ans.dropped + ans.dropped_inferences
+    stat = (f"事实 {len(ans.claims)} · 推论 {len(ans.inferences)} · "
+            f"未覆盖 {len(ans.gaps)} · {elapsed:.1f}s")
+    if bad:
+        stat += f" · 丢弃 {bad}"
+    print(_c(f"  ── {stat}", "90"))
+    print(_c(f"  {run_id}  输入编号看原文，/cmd 看命令", "90"))
+
+
+def _show_evidence(ans: Answer, evs: list[Evidence], which: str) -> None:
+    """展开某条事实的原文片段。
+
+    这是 deeplexity 和普通 AI 搜索唯一实质的差别 —— 所以它必须是最省事的动作：
+    敲一个数字，不要敲完整命令。
+    """
+    if not ans.claims:
+        print(_c("  这一轮没有事实可展开", "90"))
+        return
+
+    if which in ("a", "all", "o"):
+        idx = range(1, len(ans.claims) + 1)
+    else:
+        try:
+            n = int(which)
+        except ValueError:
+            print(_c(f"  看不懂 {which!r}，输入数字，或 a 展开全部", "33"))
+            return
+        if not (1 <= n <= len(ans.claims)):
+            print(_c(f"  只有 1–{len(ans.claims)} 条", "33"))
+            return
+        idx = [n]
+
+    for i in idx:
+        c = ans.claims[i - 1]
+        print()
+        print(_c(f"  [{i}] {c.text}", "1"))
+        for eid in c.evidence_ids:
+            ev = next((e for e in evs if e.evidence_id == eid), None)
+            if not ev:
+                continue
+            print(f"      {ev.final_url or ev.url}{_tier_tag(ev.url)}")
+            # 把 quote 在正文里的位置前后各取一点，给出上下文
+            body = ev.markdown or ""
+            q = c.quote or ""
+            pos = body.find(q) if q else -1
+            if pos >= 0 and q:
+                a = max(0, pos - 60)
+                b = min(len(body), pos + len(q) + 60)
+                frag = body[a:b].replace("\n", " ").strip()
+                print(_c(f"      …{frag}…", "90"))
+            elif q:
+                print(_c(f"      原文：{q[:160]}", "90"))
+
+
+CHAT_HELP = """命令：
+  <问题>      直接问，自动带上本会话的上下文
+  1 2 3       展开第 N 条事实的原文
+  a           展开全部
+  /new        开一个新会话（清空上下文）
+  /thread     看本会话到现在的全部轮次
+  /whoami     本会话的 thread id
+  /q          退出
+"""
+
+
+def cmd_chat(args: argparse.Namespace, store: Store) -> int:
+    if not getattr(args, "thread", None):
+        pass
+    thread_id = getattr(args, "thread", None) or f"chat-{_rid()}"
+
+    print(_c("deeplexity chat", "1"))
+    print(_c(f"会话 {thread_id}   每个答案都能倒查到原文。", "90"))
+    print(_c("直接输问题回车即可；/q 退出，/help 看命令。", "90"))
+    print()
+
+    last: dict | None = None
+    last_kind: str = "none"     # none / answer / self_ref
+
+    # `dp chat "问题"` 直接问第一句再进对话。
+    # 之前不支持这个，用户照着 `dp ask` 的肌肉记忆敲 `dp chat "hello"`，
+    # 被 argparse 用 "unrecognized arguments" 顶回来 —— 报错对，但不好用。
+    prelude = " ".join(getattr(args, "query", None) or []).strip()
+    pending: list[str] = [prelude] if prelude else []
+
+    while True:
+        try:
+            raw = pending.pop(0) if pending else input(
+                _c("❯ ", "36") if sys.stdout.isatty() else "> ")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+
+        line = raw.strip()
+        if not line:
+            continue
+
+        if line in ("/q", "/quit", "/exit"):
+            break
+        if line in ("/help", "/h", "?"):
+            print()
+            print(CHAT_HELP)
+            continue
+        if line == "/new":
+            thread_id = f"chat-{_rid()}"
+            last = None
+            last_kind = "none"
+            print(_c(f"  新会话 {thread_id}", "90"))
+            continue
+        if line == "/thread":
+            if last:
+                _render_thread(store, thread_id)
+            else:
+                print(_c("  这一轮还没问过", "90"))
+            continue
+        if line in ("/whoami", "/id"):
+            print(_c(f"  {thread_id}", "90"))
+            continue
+        if line.startswith("/"):
+            print(_c(f"  未知命令 {line}，输入 /help", "33"))
+            continue
+
+        # 展开引文：纯数字或 a，且上一轮有结果时才当命令理解
+        if line.isdigit() or line.lower() in ("a", "all", "o"):
+            if last:
+                _show_evidence(last["answer"], last["evidences"], line)
+                continue
+            if last_kind == "self_ref":
+                # 自述没有事实可展开。不提示的话，用户敲 1 会被当成新问题去检索，
+                # 白等几十秒还拿回一堆无关结果。
+                print(_c("  刚才那条是自述，没有引文可展开。直接接着问就行。", "33"))
+                continue
+
+        # ── 真的问一轮 ──
+        a = argparse.Namespace(
+            query=line,
+            thread=thread_id,
+            cont=False,
+            pick=args.pick,
+            flat_pick=False,
+            count=args.count,
+            workers=args.workers,
+            chars=args.chars,
+            model=args.model,
+            fast_model=args.fast_model,
+            max_claims=args.max_claims,
+            thinking=False,
+            time=False,
+            code=False,
+        )
+        print()
+        print(_c("  ⏳ 检索中（15–40s）… 期间不用输入，完成后敲编号可展开原文", "90"))
+        print()
+        try:
+            r = _run_ask(a, store)
+        except KeyboardInterrupt:
+            print(_c("  已中断（这一轮作废）", "33"))
+            continue
+        except Exception as e:
+            # 交互模式下别让一个异常把整个会话带走。
+            # 打印完整 traceback —— 用户要能直接贴给我看。
+            import traceback
+
+            print(_c(f"  这一轮出错：{type(e).__name__}: {e}", "31"))
+            print(_c(traceback.format_exc(), "90"))
+            continue
+        if r is None:
+            print(_c("  这一轮没有结果", "33"))
+            continue
+        if r.get("self_ref"):
+            print(SELF_INTRO)
+            last = None
+            last_kind = "self_ref"
+            continue
+
+        print()
+        _print_answer(r["answer"], r["evidences"],
+                      run_id=r["run_id"], elapsed=r["elapsed"], weak=r["weak_pool"])
+        print()
+        last = r
+        last_kind = "answer"
+
+    print(_c("bye", "90"))
+    return 0
+
+
+def _render_thread(store: Store, thread_id: str) -> None:
+    recs = store.thread(thread_id, limit=1000)
+    print(_c(f"\n  会话 {thread_id}  共 {len(recs)} 轮", "1"))
+    for i, r in enumerate(recs, 1):
+        ans = r.get("answer") or {}
+        print(f"  [{i}] {r.get('query','')}")
+        print(_c(f"      {len(ans.get('claims') or [])} 事实 · "
+                 f"{len(ans.get('inferences') or [])} 推论 · {r.get('elapsed_s',0)}s", "90"))
 
 
 # ---------------- thread ----------------
@@ -509,6 +827,18 @@ def build_parser() -> argparse.ArgumentParser:
     v = sub.add_parser("verify", help="重放校验某次问答的证据链")
     v.add_argument("run_id")
     v.set_defaults(func=cmd_verify)
+
+    ch = sub.add_parser("chat", help="交互式对话框（连续追问）")
+    ch.add_argument("query", nargs="*", help="可选：直接问第一句，然后进入对话")
+    ch.add_argument("--thread", default=None, help="续一个已有会话；不给则新建")
+    ch.add_argument("--pick", type=int, default=6)
+    ch.add_argument("--count", type=int, default=20)
+    ch.add_argument("--workers", type=int, default=6)
+    ch.add_argument("--chars", type=int, default=2500)
+    ch.add_argument("--model", default=DEFAULT_CHAT_MODEL)
+    ch.add_argument("--fast-model", default=DEFAULT_CHAT_MODEL)
+    ch.add_argument("--max-claims", type=int, default=16, dest="max_claims")
+    ch.set_defaults(func=cmd_chat)
 
     th = sub.add_parser("thread", help="看一条线程的全部问答")
     th.add_argument("thread_id", nargs="?", default=None,

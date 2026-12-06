@@ -302,8 +302,22 @@ def api_search(
     return out
 
 
+# 考试类问题的词面特征。命中才去搜教育考试院。
+# 宁可漏（多走一路通用权威域也能捞到），不要乱（问什么都去搜考试院）。
+_EXAM_TERMS = (
+    "学考", "选考", "高考", "中考", "会考", "真题", "命题", "考纲",
+    "分数线", "志愿", "招生", "考试院", "学业水平", "试卷", "模拟卷",
+    "考什么", "考点", "复习", "备考", "答题",
+)
+
+
+def _has_exam_terms(text: str) -> bool:
+    return any(t in text for t in _EXAM_TERMS)
+
+
 def build_paths(query: str, *, rewritten: str | None = None, english: str | None = None,
-                time_intent: bool = False, code_intent: bool = False) -> list[str]:
+                time_intent: bool = False, code_intent: bool = False,
+                exam_intent: bool = False) -> list[str]:
     """构造多路检索式。每一路都是一个独立的召回通道。
 
     两条「跨语言 / 跨圈层」的路是这一版新加的，原因很直接：
@@ -331,9 +345,27 @@ def build_paths(query: str, *, rewritten: str | None = None, english: str | None
     #    换成英文 query + 同样的 site 限定就什么都拿不到。
     # 所以：中文路配中文权威域，英文路配国际权威域，两条分开走。
     zh_base = rewritten if (rewritten and len(rewritten) > 6) else query
-    paths.append(
-        f"{zh_base[:84]} site:gov.cn OR site:edu.cn OR site:zjzs.net OR site:neea.edu.cn"
-    )
+
+    # 通用权威域路：不是「任何中文问题都加」，而是「有实义内容才加」。
+    #
+    # 实测踩到的第二次：把 zjzs 拿掉之后，`site:gov.cn OR site:edu.cn`
+    # 仍然无条件挂在所有查询上。问「你是谁」时它捞回同济图书馆、
+    # 南昌大学新闻、潍坊文联——6 篇取材里 5 篇只来自这一条路，全是噪声。
+    #
+    # 判据用「实义 token 数」：去掉虚词后还剩几个内容词。
+    #   「你是谁」      → {你是, 是谁} = 2  → 不加，网上没有答案
+    #   「Python 的 GIL 是什么」→ 4 个     → 加
+    # 这条路的价值是「找比自媒体更可信的材料」，没内容可查时它只能捞噪声。
+    if len(_tokens(zh_base) - _REL_STOP) >= 3:
+        paths.append(f"{zh_base[:84]} site:gov.cn OR site:edu.cn")
+
+    # 考试/教育专项：只在问题真的涉及考试时才走。
+    # 判据用词面，够用且可解释；判错顶多少一路召回，不会污染结果。
+    if exam_intent or _has_exam_terms(query):
+        paths.append(
+            f"{zh_base[:80]} site:zjzs.net OR site:neea.edu.cn OR "
+            f"site:eeagd.edu.cn OR site:bjeea.cn"
+        )
     if english and len(english) > 12:
         paths.append(
             f"{english[:84]} site:arxiv.org OR site:nature.com OR "
@@ -384,6 +416,10 @@ def _tokens(text: str) -> set[str]:
 # 注意不能把「学考」「政治」这种学科词列进来 —— 那会把对题页面一起压低。
 _REL_STOP = {
     "什么", "如何", "怎么", "为什", "哪些", "可以", "是否", "有哪", "怎样",
+    # 追问里的代词与虚词。实测「那他为什么不移除」这类问题，光靠这些字
+    # 去比相关性，所有页面都是 0.20，全被判成弱相关 —— 它们不携带任何内容。
+    "那么", "为什", "么不", "不移", "移除", "这个", "那个", "它呢",
+    "他呢", "她呢", "这样", "那样", "还有", "以及", "如果", "但是",
     "the", "and", "for", "with", "that", "this", "are", "was", "from",
 }
 
