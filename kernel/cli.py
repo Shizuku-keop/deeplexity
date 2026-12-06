@@ -21,12 +21,12 @@ from pathlib import Path
 from . import __version__
 from .config import DEFAULT_CHAT_MODEL, key_hint
 from .fetch import fetch_many, fetch_one, placeholder_reason
-from .gens import (build_history, rewrite_query, synthesize,
+from .gens import (build_history, quote_matches, rewrite_query, synthesize,
                    _MARKUP_NOISE, _norm_for_match)
 from .independence import claim_independent_count, publisher, source_summary
 from .models import Answer, Evidence
-from .retrieve import (build_paths, is_primary_source, merge_and_score,
-                       pick_diverse, recall, summarize_scores)
+from .retrieve import (build_paths, has_only_stopwords, is_primary_source,
+                       merge_and_score, pick_diverse, recall, summarize_scores)
 from .store import Store, now_iso
 
 
@@ -167,13 +167,12 @@ def _query_problem(q: str) -> str | None:
     raw = q.strip()
     if not raw:
         return "查询是空的"
-    # 只保留有内容的字符：汉字、字母、数字
-    meaningful = re.sub(r"[^\w\u4e00-\u9fff]+", "", raw, flags=re.UNICODE)
+    # 只保留有内容的字符：汉字、字母、数字。\w 含下划线，纯 "___" 不能算内容。
+    meaningful = re.sub(r"[\W_]+", "", raw, flags=re.UNICODE)
     if len(meaningful) < _MIN_QUERY_CHARS:
         return f"「{raw}」里没有可检索的内容（只有标点或符号）"
-    if len(raw) > 120:
-        # 不是拒绝，是提醒：接口 query 上限 128，超出部分会被静默截断
-        return None
+    if has_only_stopwords(raw):
+        return f"「{raw}」只有疑问词/虚词，没有可检索的实体或关键词"
     return None
 
 
@@ -618,7 +617,7 @@ def cmd_verify(args: argparse.Namespace, store: Store) -> int:
             if ev is None:
                 detail = "证据不在库中"
                 continue
-            if _norm_for_match(quote) and _norm_for_match(quote) in _norm_for_match(ev.markdown):
+            if quote_matches(quote, ev.markdown):
                 status = "✓"
                 detail = f"{ev.final_url or ev.url}"
                 break

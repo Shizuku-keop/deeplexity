@@ -369,9 +369,9 @@ def build_paths(query: str, *, rewritten: str | None = None, english: str | None
     #
     # 判据用「实义 token 数」：去掉虚词后还剩几个内容词。
     #   「你是谁」      → {你是, 是谁} = 2  → 不加，网上没有答案
-    #   「Python 的 GIL 是什么」→ 4 个     → 加
+    #   「Python 的 GIL 是什么」→ 3 个     → 加
     # 这条路的价值是「找比自媒体更可信的材料」，没内容可查时它只能捞噪声。
-    if len(_tokens(zh_base) - _REL_STOP) >= 3:
+    if len(content_tokens(zh_base)) >= 3:
         paths.append(f"{zh_base[:84]} site:gov.cn OR site:edu.cn")
 
     # 考试/教育专项：只在问题真的涉及考试时才走。
@@ -449,8 +449,28 @@ _REL_STOP = {
     # 实测：清华 ucore 讲义靠「值得注意的是」这几个字命中了 5 个二元组，
     # 拿到 0.50 相关性，压过了真正讲 6.12 的文章。
     "值得", "得注", "注意", "意的", "重要", "具体", "相关", "介绍", "情况", "方面",
+    # 口语化的空查询。中文按二元组切，「是什么」会留下「是什」，
+    # 「怎么办」会留下「么办」——不补这些，它们会以 0.5–0.75 的相关性
+    # 通过闸门，继续产出看起来像答案的噪声。
+    "是什", "么办", "么样", "这是", "那是", "么呀", "么呢", "么的",
+    "么意", "意思", "干啥", "干嘛", "咋回", "么回", "回事",
     "the", "and", "for", "with", "that", "this", "are", "was", "from",
 }
+
+
+def content_tokens(text: str) -> set[str]:
+    """去掉泛词后的检索 token。空集表示查询没有可检索的内容。"""
+    return _tokens(text) - _REL_STOP
+
+
+def has_only_stopwords(text: str) -> bool:
+    """是不是只有疑问词/虚词。
+
+    返回 False 也包括「一个 token 都切不出来」的情况（纯假名、符号等）——
+    入口层只该拦住明确的空查询，不该替无法切词的语言下判断。
+    """
+    toks = _tokens(text)
+    return bool(toks) and not (toks - _REL_STOP)
 
 
 def relevance(query: str, text: str) -> float:
@@ -464,10 +484,13 @@ def relevance(query: str, text: str) -> float:
 
     改成字符覆盖后，重叠的二元组只算一次，「值得注意」最多值 4 个字，
     命中 linux / 6.12 / 内核 的文档自然胜出。
+
+    查询里一个内容词都没有时返回 0.0：这种查询不携带任何可用于判断相关的信息，
+    返回 1.0 会让全部候选通过闸门，并把池级中位数抬到 1.0（表现为「材料正常」）。
     """
-    q = _tokens(query) - _REL_STOP
+    q = content_tokens(query)
     if not q:
-        return 1.0
+        return 0.0
     d = _tokens(text)
     if not d:
         return 0.0
@@ -496,7 +519,7 @@ def relevance(query: str, text: str) -> float:
             if bg in q and bg in d:
                 covered.update((s + i, s + i + 1))
     if not total:
-        return 1.0
+        return 0.0
     return len(covered) / len(total)
 
 
@@ -506,10 +529,11 @@ def _relevance_tokens(query: str, text: str) -> float:
     保留它只有一个用途：bench/rank_eval.py 的 A/B 要能在同一批候选上
     复现「改之前」的排序，否则比的不是改动，是搜索结果的漂移。
     这个口径的缺陷见 relevance() 的注释（一个短语能贡献四个 token）。
+    唯一的例外是空内容查询：旧行为返回 1.0，那是个闸门旁路，这里一并改掉。
     """
-    q = _tokens(query) - _REL_STOP
+    q = content_tokens(query)
     if not q:
-        return 1.0
+        return 0.0
     d = _tokens(text)
     if not d:
         return 0.0

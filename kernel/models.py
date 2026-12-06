@@ -178,6 +178,7 @@ class Answer:
             "gaps": self.gaps,
             "dropped": self.dropped,
             "dropped_truncated": self.dropped_truncated,
+            "dropped_translated": self.dropped_translated,
             "truncated": self.truncated,
             "dropped_details": self.dropped_details,
             "dropped_inferences": self.dropped_inferences,
